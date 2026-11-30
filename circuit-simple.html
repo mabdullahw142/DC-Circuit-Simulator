@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DC Circuit Simulator v1</title>
+<style>
+body{font-family:sans-serif;max-width:720px;margin:auto;padding:12px}
+button{padding:7px 11px;margin:2px;border:1px solid #888;border-radius:6px;background:#fff}
+button.on{background:#d9efe9;border-color:#0f766e}
+svg{width:100%;border:1px solid #ccc;border-radius:8px;background:#fafafa}
+.w{stroke:#0f766e;stroke-width:2.5;fill:none}
+.t{font:12px monospace;text-anchor:middle}
+pre{background:#f1f1f1;padding:10px;border-radius:8px;font-size:14px;white-space:pre-wrap}
+input{padding:6px 8px;border:1px solid #888;border-radius:6px;width:110px;font:inherit}
+.v{font:bold 12px monospace;fill:#c2410c}
+g.sel .w{stroke:#c2410c}
+</style>
+</head>
+<body>
+<h2>DC circuit simulator</h2>
+<div id="bar"></div>
+<p id="hint"></p>
+<svg id="svg" viewBox="0 0 600 360"></svg>
+<p id="panel"></p>
+<p><button id="run"><b>Run</b></button></p>
+<pre id="out">Build a circuit, then press Run.</pre>
+<script>
+const S = 60, O = 30;
+const NAMES = { sel: "Set value", V: "Source", R: "Resistor", W: "Wire", G: "Ground", del: "Delete" };
+const HINTS = { sel: "Tap a part, then type its value below the grid (e.g. 2.2k).", V: "Tap the + end, then the − end.",
+  R: "Tap one end, then the other end.", W: "Tap one end, then the other end.",
+  G: "Tap a grid point to place a ground.", del: "Tap a part to delete it." };
+let parts = [], tool = "sel", pend = null, uid = 1, cnt = { R: 0, V: 0 }, sel = null, badges = null;
+const $ = s => document.querySelector(s);
+const px = p => [O + p[0] * S, O + p[1] * S];
+const key = p => p[0] + "," + p[1];
+
+/* ---------- helpers ---------- */
+function add(type, a, b) {
+  const p = { id: uid++, type, a, b };
+  if (type === "R") { p.v = 1000; p.name = "R" + ++cnt.R; }
+  if (type === "V") { p.v = 12; p.name = "V" + ++cnt.V; }
+  parts.push(p);
+}
+function num(s) {                       // "2.2k" -> 2200
+  const m = String(s).trim().match(/^(-?[\d.]+)\s*([kMmu]?)/);
+  if (!m) return NaN;
+  return parseFloat(m[1]) * { "": 1, k: 1e3, M: 1e6, m: 1e-3, u: 1e-6 }[m[2]];
+}
+function f(x, u) {                      // 0.006 -> "6 mA"
+  const a = Math.abs(x);
+  if (a < 1e-12) return "0 " + u;
+  const P = [[1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"]];
+  const q = P.find(p => a >= p[0] * 0.9995) || P[4];
+  return +(x / q[0]).toPrecision(4) + " " + q[1] + u;
+}
+
+/* ---------- solver: nodal analysis ---------- */
+function solve() {
+  if (!parts.length) throw new Error("The grid is empty. Place a source, resistors and a ground, then press Run.");
+  // 1. wires join points into one node (union-find)
+  const par = {};
+  const find = k => { if (!(k in par)) par[k] = k; while (par[k] !== k) k = par[k]; return k; };
+  parts.forEach(p => { find(key(p.a)); if (p.b) find(key(p.b)); if (p.type === "W") par[find(key(p.a))] = find(key(p.b)); });
+  // 2. ground is node 0 (0 V)
+  const gs = parts.filter(p => p.type === "G");
+  if (!gs.length) throw new Error("Missing ground. Place a ground symbol.");
+  gs.forEach(g => par[find(key(g.a))] = find(key(gs[0].a)));
+  const gnd = find(key(gs[0].a));
+  const comps = parts.filter(p => p.type === "R" || p.type === "V");
+  const srcs = comps.filter(p => p.type === "V");
+  if (!srcs.length || srcs.length === comps.length) throw new Error("Add one voltage source and at least one resistor.");
+  // 3. number the other nodes 0..n-1 (ground = -1)
+  const idx = new Map([[gnd, -1]]);
+  let n = 0;
+  comps.forEach(p => [p.a, p.b].forEach(pt => { const r = find(key(pt)); if (!idx.has(r)) idx.set(r, n++); }));
+  const ni = pt => idx.get(find(key(pt)));
+  // 4. build A·x = z  (x = node voltages + source currents)
+  const N = n + srcs.length;
+  const A = Array.from({ length: N }, () => Array(N).fill(0)), z = Array(N).fill(0);
+  comps.filter(p => p.type === "R").forEach(p => {
+    if (!(p.v > 0)) throw new Error(p.name + " must be above 0 ohms.");
+    const g = 1 / p.v, i = ni(p.a), j = ni(p.b);
+    if (i >= 0) A[i][i] += g;
+    if (j >= 0) A[j][j] += g;
+    if (i >= 0 && j >= 0) { A[i][j] -= g; A[j][i] -= g; }
+  });
+  srcs.forEach((p, k) => {
+    const r = n + k, i = ni(p.a), j = ni(p.b);
+    if (i >= 0) { A[i][r] += 1; A[r][i] += 1; }
+    if (j >= 0) { A[j][r] -= 1; A[r][j] -= 1; }
+    z[r] = p.v;
+  });
+  // 5. Gaussian elimination
+  for (let c = 0; c < N; c++) {
+    let m = c;
+    for (let r = c + 1; r < N; r++) if (Math.abs(A[r][c]) > Math.abs(A[m][c])) m = r;
+    if (Math.abs(A[m][c]) < 1e-12) throw new Error("Cannot solve: floating node or shorted source. Check connections.");
+    [A[c], A[m]] = [A[m], A[c]]; [z[c], z[m]] = [z[m], z[c]];
+    for (let r = c + 1; r < N; r++) {
+      const q = A[r][c] / A[c][c];
+      for (let k = c; k < N; k++) A[r][k] -= q * A[c][k];
+      z[r] -= q * z[c];
+    }
+  }
+  const x = Array(N).fill(0);
+  for (let r = N - 1; r >= 0; r--) {
+    let s = z[r];
+    for (let k = r + 1; k < N; k++) s -= A[r][k] * x[k];
+    x[r] = s / A[r][r];
+  }
+  // 6. print
+  const name = i => i < 0 ? "GND" : "N" + (i + 1);
+  const volt = pt => { const i = ni(pt); return i < 0 ? 0 : x[i]; };
+  let t = "NODE VOLTAGES\nGND: 0 V\n";
+  for (let i = 0; i < n; i++) t += name(i) + ": " + f(x[i], "V") + "\n";
+  t += "\nBRANCH CURRENTS\n";
+  comps.forEach(p => {
+    if (p.type === "R") t += `${p.name} (${f(p.v, "Ω")}): ${f((volt(p.a) - volt(p.b)) / p.v, "A")}  ${name(ni(p.a))} → ${name(ni(p.b))}\n`;
+    else t += `${p.name} (${f(p.v, "V")}): ${f(-x[n + srcs.indexOf(p)], "A")}  out of + terminal\n`;
+  });
+  const seen = new Set(), badges = [];   // node labels to show on the circuit
+  comps.forEach(p => [p.a, p.b].forEach(pt => {
+    const r = find(key(pt));
+    if (!seen.has(r)) { seen.add(r); badges.push({ pt, label: name(ni(pt)) + " " + f(volt(pt), "V") }); }
+  }));
+  return { text: t, badges };
+}
+
+/* ---------- drawing ---------- */
+function draw() {
+  let h = "";
+  for (const p of parts) {
+    if (p.type === "G") {
+      const [x, y] = px(p.a);
+      h += `<g data-id="${p.id}"${p.id === sel ? ' class="sel"' : ""}><line x1="${x}" y1="${y}" x2="${x}" y2="${y + 22}" stroke="transparent" stroke-width="22"/><path class="w" d="M${x} ${y}v12M${x - 12} ${y + 12}h24M${x - 8} ${y + 17}h16M${x - 4} ${y + 22}h8"/></g>`;
+      continue;
+    }
+    const [x1, y1] = px(p.a), [x2, y2] = px(p.b);
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), ang = Math.atan2(dy, dx) * 180 / Math.PI;
+    const d = p.type === "W" ? `M0 0H${L}`
+      : p.type === "R" ? `M0 0H${L / 2 - 20}l4 -9 8 18 8 -18 8 18 8 -18 4 9H${L}`
+      : `M0 0H${L / 2 - 5}M${L / 2 - 5} -15V15M${L / 2 + 5} -8V8M${L / 2 + 5} 0H${L}`;
+    h += `<g data-id="${p.id}"${p.id === sel ? ' class="sel"' : ""}><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="22"/><g transform="translate(${x1} ${y1}) rotate(${ang})"><path class="w" d="${d}"/></g>`;
+    if (p.name) h += `<text class="t" x="${(x1 + x2) / 2 - dy / L * 26}" y="${(y1 + y2) / 2 + dx / L * 26 + 4}">${p.name} ${f(p.v, p.type === "R" ? "Ω" : "V")}</text>`;
+    if (p.type === "V") h += `<text class="t" x="${x1 + dx / L * 14 - dy / L * 14}" y="${y1 + dy / L * 14 + dx / L * 14 + 4}">+</text>`;
+    h += "</g>";
+  }
+  if (badges) badges.forEach(b => { const [x, y] = px(b.pt); h += `<text class="v" x="${x + 8}" y="${y - 9}">${b.label}</text>`; });
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 10; x++) {
+    const [cx, cy] = px([x, y]), on = pend && pend[0] === x && pend[1] === y;
+    h += `<circle cx="${cx}" cy="${cy}" r="${on ? 6 : 2.5}" fill="${on ? "#c2410c" : "#999"}"/><circle data-x="${x}" data-y="${y}" cx="${cx}" cy="${cy}" r="14" fill="transparent"/>`;
+  }
+  $("#svg").innerHTML = h;
+}
+function bar() {
+  $("#bar").innerHTML = Object.keys(NAMES).map(k => `<button data-t="${k}" class="${k === tool ? "on" : ""}">${NAMES[k]}</button>`).join("");
+  $("#hint").textContent = HINTS[tool];
+}
+
+/* ---------- events ---------- */
+function edited() { badges = null; draw(); $("#out").textContent = "Press Run."; }
+function panel() {                      // value box for the selected part
+  const p = parts.find(q => q.id === sel);
+  if (!p || !p.name) { $("#panel").innerHTML = ""; return; }
+  $("#panel").innerHTML = `<b>${p.name}</b> <input id="val" value="${p.v}"> ${p.type === "R" ? "ohms" : "volts"} <button id="set">Set</button>`;
+  $("#set").onclick = () => {
+    const v = num($("#val").value);
+    if (isNaN(v) || (p.type === "R" && v <= 0)) { $("#val").value = p.v; return; }
+    p.v = v; edited(); panel();
+  };
+}
+$("#bar").addEventListener("click", e => {
+  const b = e.target.closest("[data-t]");
+  if (b) { tool = b.dataset.t; pend = null; bar(); draw(); }
+});
+$("#svg").addEventListener("click", e => {
+  const d = e.target.closest("[data-x]");
+  if (d) {
+    const x = +d.dataset.x, y = +d.dataset.y;
+    if (tool === "G") { add("G", [x, y]); return edited(); }
+    if (!["V", "R", "W"].includes(tool)) return;
+    if (!pend) { pend = [x, y]; return draw(); }
+    if (pend[0] !== x || pend[1] !== y) add(tool, pend, [x, y]);
+    pend = null; return edited();
+  }
+  const g = e.target.closest("[data-id]");
+  if (!g) return;
+  const p = parts.find(q => q.id === +g.dataset.id);
+  if (tool === "del") { parts = parts.filter(q => q !== p); if (sel === p.id) sel = null; edited(); panel(); }
+  else if (tool === "sel") { sel = p.id; draw(); panel(); }
+});
+$("#run").addEventListener("click", () => {
+  try { const r = solve(); $("#out").textContent = r.text; badges = r.badges; }
+  catch (err) { $("#out").textContent = "Error: " + err.message; badges = null; }
+  draw();
+});
+
+/* ---------- start with an empty grid: build your own circuit ---------- */
+bar(); draw(); panel();
+</script>
+</body>
+</html>
