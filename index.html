@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DC Circuit Simulator</title>
+<style>
+  :root { --bg:#f3f6f5; --panel:#fff; --ink:#172421; --muted:#62736e; --line:#cbd6d3; --accent:#0b6e63; --on-accent:#fff; --bad:#a62b2b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#101716; --panel:#18211f; --ink:#e4eeeb; --muted:#93a6a1; --line:#34433f; --accent:#4cc4b2; --on-accent:#06201c; --bad:#ff8a8a; color-scheme:dark; }
+  }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,sans-serif; }
+  main { max-width:760px; margin:auto; }
+  h1 { font-size:1.35rem; margin:0 0 4px; }
+  p { margin:8px 0; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0; }
+  button, input { font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:6px 12px; }
+  button { cursor:pointer; }
+  button[aria-pressed="true"], #run { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  input { width:8em; }
+  #hint { color:var(--muted); }
+  .scroll { overflow-x:auto; background:var(--panel); border:1px solid var(--line); }
+  svg { display:block; width:100%; min-width:520px; touch-action:manipulation; }
+  svg text { fill:var(--ink); font:13px system-ui,sans-serif; }
+  svg .coord, svg .node { fill:var(--muted); }
+  svg .node { fill:var(--accent); font-weight:700; }
+  .part { stroke:var(--ink); stroke-width:2; fill:none; }
+  .box { fill:var(--panel); }
+  .selected .part { stroke:var(--accent); stroke-width:4; }
+  .hit { stroke:transparent; stroke-width:18; cursor:pointer; }
+  .point { fill:transparent; cursor:crosshair; }
+  .dot { fill:var(--line); pointer-events:none; }
+  .dot.used { fill:var(--ink); }
+  .dot.pending { fill:var(--accent); r:7px; }
+  pre { background:var(--panel); border:1px solid var(--line); padding:12px; overflow-x:auto; min-height:3em; }
+  pre.error { color:var(--bad); white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>DC Circuit Simulator</h1>
+  <p id="hint"></p>
+  <div class="bar" id="tools">
+    <button data-tool="select">Select</button>
+    <button data-tool="wire">Wire</button>
+    <button data-tool="resistor">Resistor</button>
+    <button data-tool="source">Voltage source</button>
+    <button data-tool="ground">Ground</button>
+  </div>
+  <div class="bar">
+    <label for="value">Value</label>
+    <input id="value" autocomplete="off">
+    <span id="unit"></span>
+    <button id="apply">Set value</button>
+  </div>
+  <div class="scroll"><svg id="grid" viewBox="0 -18 640 418" aria-label="Circuit grid"></svg></div>
+  <div class="bar">
+    <button id="run">Run</button>
+    <button id="example">Load example</button>
+    <button id="clear">Clear</button>
+  </div>
+  <pre id="output" aria-live="polite"></pre>
+</main>
+
+<script>
+"use strict";
+
+/* ---------- 1. State ---------- */
+const COLS = 8, ROWS = 5, STEP = 80, PAD = 40;
+const UNITS = { resistor: "Ω", source: "V" };
+const state = { parts: [], tool: "select", pending: null, selected: null, nodes: null };
+const defaults = { resistor: 1000, source: 10 };
+
+// A point is a string "column,row". Its on-screen name looks like B2.
+const xy = p => p.split(",").map(Number);
+const name = p => { const [c, r] = xy(p); return String.fromCharCode(65 + c) + (r + 1); };
+const pixel = p => xy(p).map(v => PAD + v * STEP);
+
+/* ---------- 2. Solver (no page access) ---------- */
+
+// Gaussian elimination with partial pivoting. Returns null if there is no unique answer.
+function gauss(A, z) {
+  const n = z.length;
+  const M = A.map((row, i) => [...row, z[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    // Compare with the size of this column so that very large resistances still solve.
+    const scale = Math.max(...A.map(row => Math.abs(row[c])));
+    if (Math.abs(M[p][c]) <= scale * 1e-12) return null;
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let r = c + 1; r < n; r++) {
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  const x = new Array(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) {
+    let s = M[r][n];
+    for (let k = r + 1; k < n; k++) s -= M[r][k] * x[k];
+    x[r] = s / M[r][r];
+  }
+  return x;
+}
+
+// True if point p lies strictly inside the straight segment a-b.
+function inside(p, a, b) {
+  const [px, py] = xy(p), [ax, ay] = xy(a), [bx, by] = xy(b);
+  const between = (v, s, t) => v > Math.min(s, t) && v < Math.max(s, t);
+  return (ax === bx && px === ax && between(py, ay, by)) ||
+         (ay === by && py === ay && between(px, ax, bx));
+}
+
+// parts: {type, a, b, value}. For a source, a is the + end. A ground has only a.
+function solve(parts) {
+  const grounds = parts.filter(p => p.type === "ground");
+  const branches = parts.filter(p => p.type !== "ground");
+  if (grounds.length !== 1) throw new Error("Place exactly one ground.");
+  if (!branches.some(p => p.type === "source")) throw new Error("Place a voltage source.");
+
+  const points = [...new Set(branches.flatMap(p => [p.a, p.b]))];
+  const gnd = grounds[0].a;
+  if (!points.includes(gnd)) throw new Error("The ground at " + name(gnd) + " is not on the end of any part.");
+
+  for (const w of branches.filter(p => p.type === "wire")) {
+    const tap = points.find(p => inside(p, w.a, w.b));
+    if (tap) throw new Error("A part ends at " + name(tap) + ", in the middle of a wire. Split the wire into two wires that meet there.");
+  }
+
+  // Unknowns: voltage of every non-ground point, then current of every source and wire.
+  const free = points.filter(p => p !== gnd);
+  const forced = branches.filter(p => p.type !== "resistor");
+  const n = free.length, size = n + forced.length;
+  const A = Array.from({ length: size }, () => new Array(size).fill(0));
+  const z = new Array(size).fill(0);
+  const row = p => free.indexOf(p);   // -1 means ground
+
+  for (const r of branches.filter(p => p.type === "resistor")) {
+    const g = 1 / r.value, i = row(r.a), j = row(r.b);
+    if (i >= 0) A[i][i] += g;
+    if (j >= 0) A[j][j] += g;
+    if (i >= 0 && j >= 0) { A[i][j] -= g; A[j][i] -= g; }
+  }
+  forced.forEach((s, k) => {
+    const c = n + k, i = row(s.a), j = row(s.b);
+    if (i >= 0) { A[i][c] += 1; A[c][i] += 1; }
+    if (j >= 0) { A[j][c] -= 1; A[c][j] -= 1; }
+    z[c] = s.type === "source" ? s.value : 0;   // V(a) - V(b)
+  });
+
+  const x = gauss(A, z);
+  if (!x) throw new Error("No unique solution. Check for a part not connected to ground, a shorted source, or a loop made only of wires and sources.");
+
+  const volts = p => (p === gnd ? 0 : x[row(p)]);
+
+  // Points joined by wires form one node.
+  const parent = new Map(points.map(p => [p, p]));
+  const find = p => (parent.get(p) === p ? p : find(parent.get(p)));
+  for (const w of branches.filter(p => p.type === "wire")) parent.set(find(w.a), find(w.b));
+  const groups = new Map();
+  for (const p of points) {
+    const root = find(p);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(p);
+  }
+  let count = 0;
+  const nodes = [...groups.values()].map(members => ({
+    label: members.includes(gnd) ? "GND" : "N" + (++count),
+    points: [...members].sort((a, b) => (b === gnd) - (a === gnd)),
+    voltage: volts(members[0])
+  }));
+
+  // current is positive when it flows from a to b through the part.
+  const currents = branches.map(p => ({
+    part: p,
+    current: p.type === "resistor" ? (volts(p.a) - volts(p.b)) / p.value : x[n + forced.indexOf(p)]
+  }));
+  return { nodes, currents };
+}
+
+/* ---------- 3. Formatting ---------- */
+function eng(v, unit) {
+  if (Math.abs(v) < 1e-12) return "0 " + unit;
+  const prefixes = [[1e9,"G"],[1e6,"M"],[1e3,"k"],[1,""],[1e-3,"m"],[1e-6,"µ"],[1e-9,"n"],[1e-12,"p"]];
+  const [f, s] = prefixes.find(([f]) => Math.abs(v) >= f * 0.99999) || prefixes.at(-1);
+  return Number((v / f).toPrecision(4)) + " " + s + unit;
+}
+
+// Accepts 470, 4.7k, 2M, 500m.
+function parseValue(text) {
+  const m = text.trim().match(/^([+-]?(?:\d+\.?\d*|\.\d+))\s*([kMm]?)$/);
+  return m ? Number(m[1]) * ({ k: 1e3, M: 1e6, m: 1e-3, "": 1 })[m[2]] : NaN;
+}
+
+// V1, V2... and R1, R2... in the order placed. The grid and the results both use this.
+function partId(part) {
+  const same = state.parts.filter(p => p.type === part.type);
+  return (part.type === "source" ? "V" : "R") + (same.indexOf(part) + 1);
+}
+
+function report({ nodes, currents }) {
+  const lines = ["NODE VOLTAGES"];
+  for (const n of nodes) lines.push(`  ${n.label.padEnd(4)} ${eng(n.voltage, "V").padEnd(12)} points ${n.points.map(name).join(", ")}`);
+  lines.push("", "BRANCH CURRENTS");
+  for (const { part, current } of currents) {
+    if (part.type === "wire") continue;   // wires are solved but not listed
+    const id = partId(part);
+    const [from, to] = current >= 0 ? [part.a, part.b] : [part.b, part.a];
+    const value = eng(part.value, UNITS[part.type]);
+    const flow = Math.abs(current) < 1e-12 ? "no current" : `${name(from)} → ${name(to)} through the part`;
+    lines.push(`  ${id.padEnd(4)} ${value.padEnd(9)} ${eng(Math.abs(current), "A").padEnd(12)} ${flow}`);
+  }
+  return lines.join("\n");
+}
+
+/* ---------- 4. Drawing ---------- */
+const $ = id => document.getElementById(id);
+const svg = $("grid");
+
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+
+function drawPart(part) {
+  const g = el("g", { class: part === state.selected ? "selected" : "" }, svg);
+  const [x1, y1] = pixel(part.a);
+  if (part.type === "ground") {
+    el("path", { class: "part", d: `M${x1} ${y1}v16 M${x1-14} ${y1+16}h28 M${x1-9} ${y1+22}h18 M${x1-4} ${y1+28}h8` }, g);
+    el("rect", { x: x1-16, y: y1+10, width: 32, height: 22, fill: "transparent", cursor: "pointer" }, g)
+      .addEventListener("click", () => choose(part));
+    return;
+  }
+  const [x2, y2] = pixel(part.b);
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  const angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+  const r = el("g", { transform: `translate(${x1} ${y1}) rotate(${angle})` }, g);
+  const mid = length / 2;
+  if (part.type === "wire") {
+    el("path", { class: "part", d: `M0 0H${length}` }, r);
+  } else {
+    el("path", { class: "part", d: `M0 0H${mid-22} M${mid+22} 0H${length}` }, r);
+    if (part.type === "resistor") {
+      el("rect", { class: "part box", x: mid-22, y: -9, width: 44, height: 18 }, r);
+    } else {
+      el("circle", { class: "part box", cx: mid, cy: 0, r: 22 }, r);
+      // + is nearest end a, - nearest end b
+      el("path", { class: "part", d: `M${mid-15} 0h10 M${mid-10} -5v10 M${mid+10} -5v10` }, r);
+    }
+    const vertical = x1 === x2;
+    el("text", {
+      // Resistors are narrow, so their label sits closer and clears the next column.
+      x: (x1 + x2) / 2 + (vertical ? (part.type === "resistor" ? 14 : 28) : 0),
+      y: (y1 + y2) / 2 + (vertical ? 5 : -28),
+      "text-anchor": vertical ? "start" : "middle"
+    }, g, `${partId(part)}  ${eng(part.value, UNITS[part.type])}`);
+  }
+  // Leave the end points free so they stay clickable.
+  el("path", { class: "hit", d: `M18 0H${length-18}` }, r).addEventListener("click", () => choose(part));
+}
+
+function draw() {
+  svg.replaceChildren();
+  for (let c = 0; c < COLS; c++) el("text", { class: "coord", x: PAD + c*STEP, y: -3, "text-anchor": "middle" }, svg, String.fromCharCode(65 + c));
+  for (let r = 0; r < ROWS; r++) el("text", { class: "coord", x: 8, y: PAD + r*STEP + 4 }, svg, r + 1);
+  state.parts.forEach(drawPart);
+  const used = new Set(state.parts.flatMap(p => [p.a, p.b]));
+  for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) {
+    const p = `${c},${r}`, [x, y] = pixel(p);
+    // No dot over the body of a resistor or source.
+    const covered = !used.has(p) && state.parts.some(q => UNITS[q.type] &&
+      pixel(q.a).every((v, i) => Math.abs((v + pixel(q.b)[i]) / 2 - [x, y][i]) < 1));
+    if (!covered) el("circle", { class: "dot" + (used.has(p) ? " used" : "") + (p === state.pending ? " pending" : ""), cx: x, cy: y, r: 4 }, svg);
+    // In Select mode, taps pass through points so the part underneath receives them.
+    el("circle", { class: "point", cx: x, cy: y, r: 16, "data-point": p, "pointer-events": state.tool === "select" ? "none" : "all" }, svg)
+      .addEventListener("click", () => tapPoint(p));
+  }
+  for (const n of state.nodes || []) {
+    const [x, y] = pixel(n.points[0]);
+    const left = n.label === "GND";   // keep clear of the ground symbol
+    el("text", { class: "node", x: x + (left ? -16 : 7), y: y + 18, "text-anchor": left ? "end" : "start" }, svg, n.label);
+  }
+  for (const b of $("tools").children) b.setAttribute("aria-pressed", b.dataset.tool === state.tool);
+
+  const type = state.selected ? state.selected.type : state.tool;
+  const unit = UNITS[type];
+  $("value").disabled = !unit;
+  $("unit").textContent = unit || "";
+  $("apply").disabled = !(state.selected && unit);
+}
+
+/* ---------- 5. Editing ---------- */
+function show(text, isError = false) {
+  $("output").textContent = text;
+  $("output").className = isError ? "error" : "";
+}
+
+function hint(text) {
+  $("hint").textContent = text || ({
+    select: "Select: tap a part to change its value.",
+    wire: "Wire: tap two points in the same row or column.",
+    resistor: "Resistor: tap two points in the same row or column.",
+    source: "Voltage source: tap the + end first, then the − end.",
+    ground: "Ground: tap the point that is 0 V."
+  })[state.tool];
+}
+
+// Any edit makes old results out of date.
+function changed() { state.nodes = null; show("Press Run to solve."); }
+
+function fillValue() {
+  const type = state.selected ? state.selected.type : state.tool;
+  const v = state.selected ? state.selected.value : defaults[type];
+  $("value").value = UNITS[type] ? String(v) : "";
+}
+
+function setTool(tool) {
+  Object.assign(state, { tool, pending: null, selected: null });
+  fillValue(); hint(); draw();
+}
+
+function choose(part) {
+  Object.assign(state, { tool: "select", pending: null, selected: part });
+  fillValue(); hint(); draw();
+}
+
+function tapPoint(p) {
+  const type = state.tool;
+  if (type === "select") return;
+  if (type === "ground") {
+    state.parts = state.parts.filter(q => q.type !== "ground");
+    state.parts.push({ type, a: p });
+    changed(); hint(); draw();
+    return;
+  }
+  if (!state.pending) { state.pending = p; hint("Now tap the other end (tap " + name(p) + " again to cancel)."); draw(); return; }
+
+  const a = state.pending, b = p;
+  state.pending = null;
+  hint();
+  if (a === b) return draw();
+  const [ac, ar] = xy(a), [bc, br] = xy(b);
+  if (ac !== bc && ar !== br) { hint("Both ends must be in the same row or column."); return draw(); }
+  const clash = state.parts.some(q => q.type !== "ground" && (
+    (q.a === a && q.b === b) || (q.a === b && q.b === a) ||
+    inside(q.a, a, b) && inside(q.b, a, b) || inside(a, q.a, q.b) && inside(b, q.a, q.b) ||
+    (inside(q.a, a, b) && (q.b === a || q.b === b)) || (inside(q.b, a, b) && (q.a === a || q.a === b)) ||
+    (inside(a, q.a, q.b) && (b === q.a || b === q.b)) || (inside(b, q.a, q.b) && (a === q.a || a === q.b))));
+  if (clash) { hint("That would lie on top of another part. Use a different path."); return draw(); }
+  const part = { type, a, b };
+  if (UNITS[type]) {
+    const v = parseValue($("value").value);
+    if (!Number.isFinite(v) || (type === "resistor" && v <= 0)) { hint("Enter a valid value first. Resistance must be above 0."); return draw(); }
+    part.value = defaults[type] = v;
+  }
+  state.parts.push(part);
+  changed(); draw();
+}
+
+function applyValue() {
+  const part = state.selected;
+  if (!part || !UNITS[part.type]) return;
+  const v = parseValue($("value").value);
+  if (!Number.isFinite(v) || (part.type === "resistor" && v <= 0)) return hint("Use a number such as 470, 4.7k or 2M. Resistance must be above 0.");
+  part.value = v;
+  changed(); hint(); draw();
+}
+
+function loadExample() {
+  state.parts = [
+    { type: "source",   a: "1,1", b: "1,3", value: 12 },
+    { type: "resistor", a: "1,1", b: "3,1", value: 1000 },
+    { type: "resistor", a: "3,1", b: "3,3", value: 1000 },
+    { type: "wire",     a: "1,3", b: "3,3" },
+    { type: "ground",   a: "1,3" }
+  ];
+  changed(); setTool("select");
+}
+
+$("tools").addEventListener("click", e => { if (e.target.dataset.tool) setTool(e.target.dataset.tool); });
+$("apply").addEventListener("click", applyValue);
+$("value").addEventListener("keydown", e => { if (e.key === "Enter") applyValue(); });
+$("clear").addEventListener("click", () => { state.parts = []; changed(); setTool("select"); });
+$("example").addEventListener("click", loadExample);
+$("run").addEventListener("click", () => {
+  try {
+    const result = solve(state.parts);
+    state.nodes = result.nodes;
+    show(report(result));
+  } catch (err) {
+    state.nodes = null;
+    show(err.message, true);
+  }
+  draw();
+});
+
+loadExample();
+</script>
+</body>
+</html>
