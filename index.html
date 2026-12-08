@@ -31,8 +31,10 @@
   .point { fill:transparent; cursor:crosshair; }
   .dot { fill:var(--line); pointer-events:none; }
   .dot.used { fill:var(--ink); }
+  .bad { fill:none; stroke:var(--bad); stroke-width:3; pointer-events:none; }
   .dot.pending { fill:var(--accent); r:7px; }
   pre { background:var(--panel); border:1px solid var(--line); padding:12px; overflow-x:auto; min-height:3em; }
+  @media (max-width: 520px) { pre { font-size:12px; padding:10px; } }
   pre.error { color:var(--bad); white-space:pre-wrap; }
 </style>
 </head>
@@ -68,7 +70,7 @@
 /* ---------- 1. State ---------- */
 const COLS = 8, ROWS = 5, STEP = 80, PAD = 40;
 const UNITS = { resistor: "Ω", source: "V" };
-const state = { parts: [], tool: "select", pending: null, selected: null, nodes: null };
+const state = { parts: [], tool: "select", pending: null, selected: null, nodes: null, bad: [] };
 const defaults = { resistor: 1000, source: 10 };
 
 // A point is a string "column,row". Its on-screen name looks like B2.
@@ -103,29 +105,98 @@ function gauss(A, z) {
   return x;
 }
 
-// True if point p lies strictly inside the straight segment a-b.
+// True if point p lies strictly inside the straight segment a-b (any direction).
 function inside(p, a, b) {
   const [px, py] = xy(p), [ax, ay] = xy(a), [bx, by] = xy(b);
-  const between = (v, s, t) => v > Math.min(s, t) && v < Math.max(s, t);
-  return (ax === bx && px === ax && between(py, ay, by)) ||
-         (ay === by && py === ay && between(px, ax, bx));
+  if ((bx - ax) * (py - ay) !== (by - ay) * (px - ax)) return false;   // not on the line
+  const along = (px - ax) * (bx - ax) + (py - ay) * (by - ay);
+  return along > 0 && along < (bx - ax) ** 2 + (by - ay) ** 2;
+}
+
+function fail(message, points = []) {
+  const e = new Error(message);
+  e.points = points;
+  return e;
 }
 
 // parts: {type, a, b, value}. For a source, a is the + end. A ground has only a.
 function solve(parts) {
   const grounds = parts.filter(p => p.type === "ground");
-  const branches = parts.filter(p => p.type !== "ground");
-  if (grounds.length !== 1) throw new Error("Place exactly one ground.");
-  if (!branches.some(p => p.type === "source")) throw new Error("Place a voltage source.");
+  let branches = parts.filter(p => p.type !== "ground");
+  if (!parts.some(p => p.type === "source")) throw new Error("No voltage source. Place a voltage source.");
+  if (grounds.length === 0) throw new Error("Missing ground. Place a ground at the point that is 0 V.");
+  if (grounds.length > 1) throw new Error("More than one ground. Keep a single ground.");
+
+  // A resistor or source of any length is a small body in the middle with wire-like legs.
+  // Legs behave exactly like wires. The body joins two points: ta (on the a side) and tb.
+  const split = part => {
+    const [ax, ay] = xy(part.a), [bx, by] = xy(part.b);
+    const gcd = (u, v) => (v ? gcd(v, u % v) : u);
+    const L = gcd(Math.abs(bx - ax), Math.abs(by - ay));   // grid steps along the line
+    const dx = (bx - ax) / L, dy = (by - ay) / L;
+    const at = k => `${ax + dx * k},${ay + dy * k}`;
+    const lo = L === 1 ? 0 : L % 2 ? (L - 1) / 2 : L / 2 - 1;
+    const hi = L === 1 ? 1 : L % 2 ? (L + 1) / 2 : L / 2 + 1;
+    return { body: { ...part, a: at(lo), b: at(hi), orig: part }, legs: [[part.a, at(lo)], [at(hi), part.b]].filter(([u, v]) => u !== v) };
+  };
+  const bodies = [], legs = [];
+  for (const part of branches) {
+    if (!UNITS[part.type]) continue;
+    const sp = split(part);
+    bodies.push(sp.body);
+    legs.push(...sp.legs.map(([a, b]) => ({ type: "wire", a, b })));
+  }
+  branches = [...branches.filter(p => !UNITS[p.type]), ...legs, ...bodies];
+
+  // Nothing may touch the inside of a body (only possible on an even-length part).
+  for (const body of bodies) {
+    for (const other of parts) {
+      if (other === body.orig) continue;
+      const touch = (other.type === "ground" ? [other.a] : [other.a, other.b]).find(q => inside(q, body.a, body.b));
+      if (touch) throw fail(`${name(touch)} is on the body of ${partId(body.orig, parts)}. Connect to one of its legs instead, at ${name(body.a)} or ${name(body.b)} or beyond.`, [touch]);
+    }
+  }
+
+  // A wire connects to every part (or ground) that ends on it, so cut it at those places.
+  const ends = [...new Set(parts.flatMap(p => (p.type === "ground" ? [p.a] : [p.a, p.b])))];
+  branches = branches.flatMap(w => {
+    if (w.type !== "wire") return [w];
+    const [ax, ay] = xy(w.a);
+    const far = p => Math.abs(xy(p)[0] - ax) + Math.abs(xy(p)[1] - ay);
+    const cuts = [w.a, ...ends.filter(p => inside(p, w.a, w.b)).sort((p, q) => far(p) - far(q)), w.b];
+    return cuts.slice(1).map((b, i) => ({ type: "wire", a: cuts[i], b }));
+  });
 
   const points = [...new Set(branches.flatMap(p => [p.a, p.b]))];
   const gnd = grounds[0].a;
-  if (!points.includes(gnd)) throw new Error("The ground at " + name(gnd) + " is not on the end of any part.");
+  if (!points.includes(gnd)) throw fail("The ground at " + name(gnd) + " is not on the end of any part.", [gnd]);
 
-  for (const w of branches.filter(p => p.type === "wire")) {
-    const tap = points.find(p => inside(p, w.a, w.b));
-    if (tap) throw new Error("A part ends at " + name(tap) + ", in the middle of a wire. Split the wire into two wires that meet there.");
+  // Open circuit: a point where only one thing is connected.
+  const degree = new Map(points.map(p => [p, 0]));
+  for (const b of branches) { degree.set(b.a, degree.get(b.a) + 1); degree.set(b.b, degree.get(b.b) + 1); }
+  degree.set(gnd, degree.get(gnd) + 1);
+  const open = points.filter(p => degree.get(p) === 1);
+  if (open.length) throw fail("Open circuit: " + open.map(name).join(", ") + (open.length > 1 ? " are" : " is") + " connected to only one part, so no current can flow there. Connect the loose end, or remove that part.", open);
+
+  // Shorted source: a loop made only of wires and voltage sources.
+  const root = new Map(points.map(p => [p, p]));
+  const top = p => (root.get(p) === p ? p : top(root.get(p)));
+  for (const b of branches.filter(q => q.type !== "resistor")) {
+    if (top(b.a) === top(b.b)) throw fail("Shorted source: wires and voltage sources form a closed loop (for example a wire across the source), so nothing limits the current. Add a resistor in that loop.", [b.a, b.b]);
+    root.set(top(b.a), top(b.b));
   }
+
+  // Floating node: points with no path to ground through any part or wire.
+  const reach = new Set([gnd]), stack = [gnd];
+  while (stack.length) {
+    const p = stack.pop();
+    for (const b of branches) {
+      const q = b.a === p ? b.b : b.b === p ? b.a : null;
+      if (q && !reach.has(q)) { reach.add(q); stack.push(q); }
+    }
+  }
+  const floating = points.filter(p => !reach.has(p));
+  if (floating.length) throw fail("Floating node: " + floating.map(name).join(", ") + " has no connection to ground. Wire it to the rest of the circuit.", floating);
 
   // Unknowns: voltage of every non-ground point, then current of every source and wire.
   const free = points.filter(p => p !== gnd);
@@ -149,7 +220,7 @@ function solve(parts) {
   });
 
   const x = gauss(A, z);
-  if (!x) throw new Error("No unique solution. Check for a part not connected to ground, a shorted source, or a loop made only of wires and sources.");
+  if (!x) throw fail("Shorted source: wires and voltage sources form a closed loop. Add a resistor in that loop.");
 
   const volts = p => (p === gnd ? 0 : x[row(p)]);
 
@@ -172,7 +243,7 @@ function solve(parts) {
 
   // current is positive when it flows from a to b through the part.
   const currents = branches.map(p => ({
-    part: p,
+    part: p.orig || p,
     current: p.type === "resistor" ? (volts(p.a) - volts(p.b)) / p.value : x[n + forced.indexOf(p)]
   }));
   return { nodes, currents };
@@ -193,8 +264,8 @@ function parseValue(text) {
 }
 
 // V1, V2... and R1, R2... in the order placed. The grid and the results both use this.
-function partId(part) {
-  const same = state.parts.filter(p => p.type === part.type);
+function partId(part, list = state.parts) {
+  const same = list.filter(p => p.type === part.type);
   return (part.type === "source" ? "V" : "R") + (same.indexOf(part) + 1);
 }
 
@@ -207,7 +278,7 @@ function report({ nodes, currents }) {
     const id = partId(part);
     const [from, to] = current >= 0 ? [part.a, part.b] : [part.b, part.a];
     const value = eng(part.value, UNITS[part.type]);
-    const flow = Math.abs(current) < 1e-12 ? "no current" : `${name(from)} → ${name(to)} through the part`;
+    const flow = Math.abs(current) < 1e-12 ? "no current" : `${name(from)} → ${name(to)}`;
     lines.push(`  ${id.padEnd(4)} ${value.padEnd(9)} ${eng(Math.abs(current), "A").padEnd(12)} ${flow}`);
   }
   return lines.join("\n");
@@ -250,12 +321,25 @@ function drawPart(part) {
       // + is nearest end a, - nearest end b
       el("path", { class: "part", d: `M${mid-15} 0h10 M${mid-10} -5v10 M${mid+10} -5v10` }, r);
     }
-    const vertical = x1 === x2;
-    el("text", {
-      // Resistors are narrow, so their label sits closer and clears the next column.
-      x: (x1 + x2) / 2 + (vertical ? (part.type === "resistor" ? 14 : 28) : 0),
-      y: (y1 + y2) / 2 + (vertical ? 5 : -28),
-      "text-anchor": vertical ? "start" : "middle"
+    const vertical = x1 === x2, diagonal = !vertical && y1 !== y2;
+    let lx = (x1 + x2) / 2 + (vertical ? (part.type === "resistor" ? 14 : 28) : 0);
+    let ly = (y1 + y2) / 2 + (vertical ? 5 : -28);
+    let anchor = vertical ? "start" : "middle";
+    if (diagonal) {
+      // Put the label on the outer side of the line, away from the middle of the circuit.
+      const mids = state.parts.filter(q => q.type !== "ground").map(q => {
+        const [ax, ay] = pixel(q.a), [bx, by] = pixel(q.b);
+        return [(ax + bx) / 2, (ay + by) / 2];
+      });
+      const cx = mids.reduce((t, m) => t + m[0], 0) / mids.length, cy = mids.reduce((t, m) => t + m[1], 0) / mids.length;
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      let nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      if (nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny; }
+      lx = mx + nx * 36; ly = my + ny * 30 + 4;
+      anchor = nx > 0.3 ? "start" : nx < -0.3 ? "end" : "middle";
+    }
+    el("text", { x: lx, y: ly, "text-anchor": anchor
     }, g, `${partId(part)}  ${eng(part.value, UNITS[part.type])}`);
   }
   // Leave the end points free so they stay clickable.
@@ -277,6 +361,10 @@ function draw() {
     // In Select mode, taps pass through points so the part underneath receives them.
     el("circle", { class: "point", cx: x, cy: y, r: 16, "data-point": p, "pointer-events": state.tool === "select" ? "none" : "all" }, svg)
       .addEventListener("click", () => tapPoint(p));
+  }
+  for (const p of state.bad) {
+    const [x, y] = pixel(p);
+    el("circle", { class: "bad", cx: x, cy: y, r: 13 }, svg);
   }
   for (const n of state.nodes || []) {
     const [x, y] = pixel(n.points[0]);
@@ -301,15 +389,15 @@ function show(text, isError = false) {
 function hint(text) {
   $("hint").textContent = text || ({
     select: "Select: tap a part to change its value.",
-    wire: "Wire: tap two points in the same row or column.",
-    resistor: "Resistor: tap two points in the same row or column.",
+    wire: "Wire: tap two points. Straight or diagonal.",
+    resistor: "Resistor: tap two points. Straight or diagonal.",
     source: "Voltage source: tap the + end first, then the − end.",
     ground: "Ground: tap the point that is 0 V."
   })[state.tool];
 }
 
 // Any edit makes old results out of date.
-function changed() { state.nodes = null; show("Press Run to solve."); }
+function changed() { state.nodes = null; state.bad = []; show("Press Run to solve."); }
 
 function fillValue() {
   const type = state.selected ? state.selected.type : state.tool;
@@ -343,7 +431,6 @@ function tapPoint(p) {
   hint();
   if (a === b) return draw();
   const [ac, ar] = xy(a), [bc, br] = xy(b);
-  if (ac !== bc && ar !== br) { hint("Both ends must be in the same row or column."); return draw(); }
   const clash = state.parts.some(q => q.type !== "ground" && (
     (q.a === a && q.b === b) || (q.a === b && q.b === a) ||
     inside(q.a, a, b) && inside(q.b, a, b) || inside(a, q.a, q.b) && inside(b, q.a, q.b) ||
@@ -371,11 +458,12 @@ function applyValue() {
 
 function loadExample() {
   state.parts = [
-    { type: "source",   a: "1,1", b: "1,3", value: 12 },
-    { type: "resistor", a: "1,1", b: "3,1", value: 1000 },
-    { type: "resistor", a: "3,1", b: "3,3", value: 1000 },
-    { type: "wire",     a: "1,3", b: "3,3" },
-    { type: "ground",   a: "1,3" }
+    { type: "source",   a: "1,1", b: "1,2", value: 12 },
+    { type: "wire",     a: "1,1", b: "2,1" },
+    { type: "resistor", a: "2,1", b: "3,1", value: 1000 },
+    { type: "resistor", a: "3,1", b: "3,2", value: 1000 },
+    { type: "wire",     a: "3,2", b: "1,2" },
+    { type: "ground",   a: "1,2" }
   ];
   changed(); setTool("select");
 }
@@ -392,6 +480,7 @@ $("run").addEventListener("click", () => {
     show(report(result));
   } catch (err) {
     state.nodes = null;
+    state.bad = err.points || [];
     show(err.message, true);
   }
   draw();
