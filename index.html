@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>DC Circuit Simulator</title>
 <style>
-  :root { --bg:#f3f6f5; --panel:#ffffff; --ink:#172421; --muted:#62736e; --line:#cbd6d3; --dot:#b3c2be; --accent:#0b6e63; --on-accent:#ffffff; --bad:#a62b2b; color-scheme:light; }
+  :root { --bg:#f3f6f5; --panel:#ffffff; --ink:#172421; --muted:#62736e; --line:#cbd6d3; --dot:#b3c2be; --accent:#0b6e63; --on-accent:#ffffff; --bad:#a62b2b; --wpos:#d93025; --wzero:#c99700; --flow:#1769ff; --halo:#ffffff; color-scheme:light; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg:#101716; --panel:#18211f; --ink:#e4eeeb; --muted:#93a6a1; --line:#34433f; --dot:#3b4b47; --accent:#4cc4b2; --on-accent:#06201c; --bad:#ff8a8a; color-scheme:dark; }
+    :root:not([data-theme="light"]) { --bg:#101716; --panel:#18211f; --ink:#e4eeeb; --muted:#93a6a1; --line:#34433f; --dot:#3b4b47; --accent:#4cc4b2; --on-accent:#06201c; --bad:#ff8a8a; --wpos:#ff6b6b; --wzero:#ffd34d; --flow:#6fb1ff; --halo:#aab6b3; color-scheme:dark; }
   }
-  :root[data-theme="dark"] { --bg:#101716; --panel:#18211f; --ink:#e4eeeb; --muted:#93a6a1; --line:#34433f; --dot:#3b4b47; --accent:#4cc4b2; --on-accent:#06201c; --bad:#ff8a8a; color-scheme:dark; }
+  :root[data-theme="dark"] { --bg:#101716; --panel:#18211f; --ink:#e4eeeb; --muted:#93a6a1; --line:#34433f; --dot:#3b4b47; --accent:#4cc4b2; --on-accent:#06201c; --bad:#ff8a8a; --wpos:#ff6b6b; --wzero:#ffd34d; --flow:#6fb1ff; --halo:#aab6b3; color-scheme:dark; }
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; }
   body { background:var(--bg); color:var(--ink); font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto auto auto; overflow:hidden; }
@@ -26,7 +26,28 @@
   #bar { display:flex; align-items:center; height:50px; overflow:hidden; padding:4px max(10px, env(safe-area-inset-right)) 4px max(10px, env(safe-area-inset-left)); }
   #hint { color:var(--muted); font-size:13px; line-height:1.3; min-width:0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   #tRun { position:absolute; top:8px; right:8px; z-index:2; min-height:40px; padding:8px 22px; font-weight:700; box-shadow:0 3px 10px rgba(0,0,0,.3); }
-  #inspect { position:absolute; left:8px; bottom:8px; z-index:2; display:flex; gap:6px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:6px 8px; box-shadow:0 4px 14px rgba(0,0,0,.2); }
+  #inspect { position:absolute; left:8px; bottom:8px; max-width:calc(100% - 16px); z-index:2; display:flex; flex-direction:column; gap:6px; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:6px 8px; box-shadow:0 4px 14px rgba(0,0,0,.2); }
+  #inspect .row1, #valctl { display:flex; gap:6px; align-items:center; }
+  #inspect .row1 { flex-wrap:wrap; }
+  #selname { text-decoration:underline dotted; cursor:pointer; min-width:2.2em; }
+  #slide { width:100%; min-width:200px; accent-color:var(--accent); }
+  #board .probe { fill:none; stroke:var(--flow); stroke-width:2.5; }
+  .chart { width:100%; height:auto; touch-action:pan-y; display:block; }
+  .chart text { font-size:11px; fill:var(--muted); }
+  .chart .gr { stroke:var(--line); stroke-width:1; }
+  .chart .gm { stroke:var(--line); stroke-width:.5; opacity:.7; }
+  .chart .axis { stroke:var(--muted); stroke-width:1.2; }
+  .chart .ln { stroke:var(--accent); stroke-width:2.4; fill:none; stroke-linejoin:round; }
+  .ctitle { font-weight:700; font-size:14px; }
+  .readout { color:var(--muted); font-size:13px; min-height:1.4em; font-variant-numeric:tabular-nums; }
+  .tone { display:inline-flex; align-items:center; gap:6px; font-size:13px; padding:0 6px; color:var(--muted); }
+  .tone input { width:90px; accent-color:var(--accent); }
+  #modal select { min-height:38px; font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:4px 6px; width:100%; }
+  #modal .two { display:flex; gap:8px; } #modal .two label { flex:1 1 0; min-width:0; }
+  #modal pre { white-space:pre-wrap; margin:0; font:12px/1.5 ui-monospace,Menlo,Consolas,monospace; }
+  #modal .eq { border-left:3px solid var(--line); padding-left:8px; }
+  #modal .ok { color:var(--accent); font-weight:700; } #modal .no { color:var(--bad); font-weight:700; }
+  #modal table { border-collapse:collapse; font-size:12px; } #modal td, #modal th { border-bottom:1px solid var(--line); padding:3px 8px; text-align:left; white-space:nowrap; }
   #inspect input { width:6.5em; }
   #inspect select { min-height:34px; font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:4px 6px; }
   #grip { height:22px; display:flex; align-items:center; justify-content:center; background:var(--panel); border-top:1px solid var(--line); touch-action:none; cursor:ns-resize; }
@@ -46,6 +67,12 @@
   #board .wire, #board .sym { stroke:var(--ink); stroke-width:2; fill:none; vector-effect:non-scaling-stroke; stroke-linecap:round; }
   #board .sym.fill { fill:var(--panel); }
   #board .junction { fill:var(--ink); }
+  #board .wire.pos, #board .lead-pos { stroke:var(--wpos); stroke-width:2.8; }
+  #board .wire.neg, #board .lead-neg { stroke:#000; stroke-width:2.8; filter:drop-shadow(0 0 1.6px var(--halo)); }
+  #board .gndsym { stroke:var(--wzero); stroke-width:3; }
+  #board .flow { stroke:var(--flow); stroke-width:4.5; stroke-linecap:round; stroke-dasharray:0.1 14; fill:none; vector-effect:non-scaling-stroke; pointer-events:none; }
+  #legend { position:absolute; left:6px; top:6px; z-index:2; display:flex; flex-wrap:wrap; gap:2px 8px; max-width:calc(100% - 112px); background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:2px 6px; font-size:10px; line-height:1.3; color:var(--muted); }
+  #legend i { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:4px; vertical-align:-1px; }
   #board .sel .sym, #board .wire.sel { stroke:var(--accent); stroke-width:3.5; }
   #board .sel .sym.fill { fill:var(--panel); }
   #board .pending { fill:var(--accent); }
@@ -86,6 +113,7 @@
   <div id="toolbar" role="toolbar" aria-label="Main tools">
     <button id="tSelect" title="Tap to select, drag to move">Select</button>
     <button id="tWire" title="Tap points to draw a wire">Wire</button>
+    <button id="tProbe" title="Read the voltage at a point, or between two points">Probe</button>
     <span class="sep"></span>
     <button id="tSwitch" title="Open or close the selected switch">Switch</button>
     <button id="tRotate" title="Rotate the selected part by 90 degrees">Rotate</button>
@@ -117,15 +145,17 @@
     <button data-comp="gnd" title="Ground"><svg viewBox="0 0 34 20"><path d="M17 0V9M7 9H27M11 13H23M15 17H19"/></svg><span class="t">GND</span></button>
     <button data-comp="voltmeter" title="Voltmeter"><svg viewBox="0 0 34 20"><path d="M0 10H7M27 10H34"/><circle cx="17" cy="10" r="9"/><path d="M13 6L17 14L21 6"/></svg><span class="t">VOLTM</span></button>
     <button data-comp="ammeter" title="Ammeter"><svg viewBox="0 0 34 20"><path d="M0 10H7M27 10H34"/><circle cx="17" cy="10" r="9"/><path d="M13 14L17 6L21 14M14.5 11.5H19.5"/></svg><span class="t">AMMETER</span></button>
+    <button data-comp="isrc" title="Current source"><svg viewBox="0 0 34 20"><path d="M0 10H8M26 10H34"/><circle cx="17" cy="10" r="9"/><path d="M12 10H21M18 7L21 10L18 13"/></svg><span class="t">ISRC</span></button>
+    <button data-comp="lamp" title="Lamp"><svg viewBox="0 0 34 20"><path d="M0 10H8M26 10H34"/><circle cx="17" cy="10" r="9"/><path d="M11 4L23 16M11 16L23 4"/></svg><span class="t">LAMP</span></button>
     <button data-comp="switch" title="Switch"><svg viewBox="0 0 34 20"><path d="M0 14H9M25 14H34M9 14L24 4"/></svg><span class="t">SWITCH</span></button>
   </nav>
   <div id="stage">
     <button id="tRun" class="primary" title="Solve the circuit">Run</button>
+    <div id="legend" hidden><span><i style="background:var(--wpos)"></i>Supply +</span><span><i style="background:#000;box-shadow:0 0 0 1px var(--halo)"></i>Supply −</span><span><i style="background:var(--wzero)"></i>Ground</span></div>
         <span id="inspect" hidden>
-      <b id="selname"></b>
-      <input id="value" autocomplete="off" inputmode="decimal" aria-label="Value">
-      <select id="unit" aria-label="Unit"></select>
-      <button id="apply">Set</button>
+      <span class="row1"><b id="selname" title="Tap to rename this part"></b>
+        <span id="valctl"><input id="value" autocomplete="off" inputmode="decimal" aria-label="Value"><select id="unit" aria-label="Unit"></select><button id="apply">Set</button></span></span>
+      <input id="slide" type="range" min="0" max="1000" step="1" aria-label="Change the value while the circuit runs">
     </span>
     <svg id="board" aria-label="Circuit editor">
       <defs><pattern id="dots" patternUnits="userSpaceOnUse" width="40" height="40"><circle id="dotc" cx="20" cy="20" r="1.8" fill="var(--dot)"/></pattern></defs>
@@ -145,10 +175,20 @@
   <button id="tFit" title="Zoom to show the whole circuit">Fit to screen</button>
   <button id="tReset" title="Put every value back to its default">Reset values</button>
   <span class="sep"></span>
+  <button id="tColors" title="Colour wires by voltage: red +, black −, yellow 0 V">Colors on</button>
+  <button id="tFlow" title="Direction of the moving dots">Conventional flow</button>
+  <button id="tAnimate" title="Pause or play the moving dots">Animation on</button>
+  <span class="sep"></span>
+  <button id="tMath" title="Show the equations the solver wrote">Show math</button>
+  <button id="tSweep" title="Plot a result while one value changes">Graph</button>
+  <button id="tSelfTest" title="Check the solver against hand-calculated circuits">Self-test</button>
+  <span class="sep"></span>
   <button id="tExport" title="Save the circuit (and results) as a picture or PDF">Export</button>
-  <button id="tShare" title="Share the circuit picture">Share</button>
+  <button id="tShare" title="Share the circuit picture">Share image</button>
+  <button id="tLink" title="Share a link that opens this circuit">Share link</button>
   <span class="sep"></span>
   <button id="tTheme" title="Switch between dark and light">Dark</button>
+  <label class="tone" title="Slide to set how dark or light the screen is">Brightness <input id="tTone" type="range" min="0" max="100" step="1" aria-label="Theme brightness"></label>
   <button id="tClear" title="Remove everything (Undo brings it back)">Clear</button>
   <button id="tHelp" title="How to use this simulator">? Help</button>
 </div>
@@ -208,11 +248,12 @@ function gauss(A, z) {
    parts: {type, a, b, value, closed}
    types: resistor, source (a is +), ammeter, voltmeter, switch, wire, ground (a only)
    ========================================================= */
-const SOLVER_PREFIX = { resistor: "R", source: "Vs", ammeter: "A", voltmeter: "VM", switch: "S" };
+const SOLVER_PREFIX = { resistor: "R", source: "Vs", isource: "Is", lamp: "L", ammeter: "A", voltmeter: "VM", switch: "S" };
 
 function partId(part, list) {
+  if (part.name) return part.name;
   const same = list.filter(p => p.type === part.type);
-  if (part.type === "source" && same.length === 1) return "Vs";      // Vs, or Vs1 Vs2 ... when there are several
+  if ((part.type === "source" || part.type === "isource") && same.length === 1) return SOLVER_PREFIX[part.type];      // Vs, or Vs1 Vs2 ... when there are several
   return SOLVER_PREFIX[part.type] + (same.indexOf(part) + 1);
 }
 
@@ -222,7 +263,7 @@ function solve(parts) {
   const grounds = parts.filter(p => p.type === "ground");
   const id = p => partId(p, allComps);
 
-  if (!comps.some(p => p.type === "source")) throw fail("No voltage source. Place a DC source.");
+  if (!comps.some(p => p.type === "source" || p.type === "isource")) throw fail("No source. Place a DC voltage source or a current source.");
   if (grounds.length === 0) throw fail("Missing ground. Place a GND at the point that is 0 V.");
   if (grounds.length > 1) throw fail("More than one ground. Keep a single GND.", grounds.map(g => g.a));
   const gnd = grounds[0].a;
@@ -268,7 +309,7 @@ function solve(parts) {
     live = live.filter(l => !dead.has(l));
     degree = degreeOf(live);
   }
-  if ([...dead].some(l => l.type === "source") || !live.some(l => l.a === gnd || l.b === gnd)) throw openError(looseEnds);
+  if ([...dead].some(l => l.type === "source" || l.type === "isource") || !live.some(l => l.a === gnd || l.b === gnd)) throw openError(looseEnds);
   comps = live.filter(l => l.type !== "wire");
   pieces = live.filter(l => l.type === "wire");
   const warnings = [];
@@ -302,7 +343,8 @@ function solve(parts) {
 
   // Parts that force a voltage (0 V for an ammeter or a closed switch) add an unknown current.
   const forced = comps.filter(p => p.type === "source" || p.type === "ammeter" || (p.type === "switch" && p.closed));
-  const resistors = comps.filter(p => p.type === "resistor");
+  const resistors = comps.filter(p => p.type === "resistor" || p.type === "lamp");
+  const isources = comps.filter(p => p.type === "isource");
 
   // A loop made only of wires and forced parts is a short.
   const fr = new Map(nodeIds.map(n => [n, n]));
@@ -320,6 +362,10 @@ function solve(parts) {
   const stamped = new Map(nodeIds.map(n => [n, []]));
   for (const c of [...resistors, ...forced]) { stamped.get(nodeOf(c.a)).push(nodeOf(c.b)); stamped.get(nodeOf(c.b)).push(nodeOf(c.a)); }
   const driven = reach(gN, stamped);
+  for (const c of isources) {
+    const bad = [c.a, c.b].filter(p => nodeOf(p) !== gN && !driven.has(nodeOf(p)));
+    if (bad.length) throw fail(`${id(c)} is a current source but its current has nowhere to go: there is no resistor or source path from ${name(bad[0])} to ground. Connect a resistor path.`, bad);
+  }
 
   const free = nodeIds.filter(n => n !== gN);
   const index = new Map(free.map((n, i) => [n, i]));
@@ -340,7 +386,13 @@ function solve(parts) {
     if (j >= 0) { A[j][c] -= 1; A[c][j] -= 1; }
     z[c] = f.type === "source" ? f.value : 0;
   });
+  for (const c of isources) {            // a current source pushes value from its first end to its second end
+    const i = row(nodeOf(c.a)), j = row(nodeOf(c.b));
+    if (i >= 0) z[i] -= c.value;
+    if (j >= 0) z[j] += c.value;
+  }
   for (const nd of free) if (!driven.has(nd)) A[row(nd)][row(nd)] += 1e-12;
+  const A0 = A.map(r => r.slice());
 
   const x = gauss(A, z);
   if (!x) throw fail("The circuit cannot be solved. Check that every part is connected as you intend.");
@@ -351,8 +403,10 @@ function solve(parts) {
   for (const p of degree.keys()) members.get(nodeOf(p)).push(p);
   const compEnds = new Set(comps.flatMap(c => [c.a, c.b]));
   let count = 0;
+  const labelOf = new Map();
   const nodes = [gN, ...nodeIds.filter(nd => nd !== gN)].map(nd => {
     const pts = members.get(nd).sort((p, q) => (q === gnd) - (p === gnd));
+    labelOf.set(nd, nd === gN ? "GND" : "N" + (count + 1));
     return { label: nd === gN ? "GND" : "N" + (++count), voltage: volts(nd), points: pts, at: pts.find(p => compEnds.has(p)) || pts[0] };
   });
 
@@ -360,11 +414,71 @@ function solve(parts) {
   const items = comps.map(c => {
     const across = volts(nodeOf(c.a)) - volts(nodeOf(c.b));
     const k = forced.indexOf(c);
-    const current = c.type === "resistor" ? across / c.value : k >= 0 ? x[n + k] : 0;
+    const current = (c.type === "resistor" || c.type === "lamp") ? across / c.value : c.type === "isource" ? c.value : k >= 0 ? x[n + k] : 0;
     return { part: c, id: id(c), across, current, power: across * current };
   });
   const full = allComps.map(c => items.find(i => i.part === c) || { part: c, id: id(c), across: 0, current: 0, power: 0, dead: true });
-  return { nodes, items: full, warnings };
+
+  // Voltage at every point, for probes and wire colours.
+  const pointV = new Map();
+  for (const nd of nodes) for (const p of nd.points) pointV.set(p, nd.voltage);
+
+  // Current in every wire piece (for the moving dots): spread each node's part currents over a spanning tree of its wires.
+  const inj = new Map();
+  for (const it of items) { const c = it.part; if (!it.current) continue; inj.set(c.b, (inj.get(c.b) || 0) + it.current); inj.set(c.a, (inj.get(c.a) || 0) - it.current); }
+  const adjW = new Map();
+  const link = (p, w, q) => { if (!adjW.has(p)) adjW.set(p, []); adjW.get(p).push([w, q]); };
+  for (const w of pieces) { link(w.a, w, w.b); link(w.b, w, w.a); }
+  const flows = [], seenW = new Set();
+  for (const start of adjW.keys()) {
+    if (seenW.has(start)) continue;
+    const order = [], parent = new Map(), stack = [start];
+    seenW.add(start);
+    while (stack.length) {
+      const p = stack.pop(); order.push(p);
+      for (const [w, q] of adjW.get(p)) if (!seenW.has(q)) { seenW.add(q); parent.set(q, [p, w]); stack.push(q); }
+    }
+    const sum = new Map(order.map(p => [p, inj.get(p) || 0]));
+    for (let i = order.length - 1; i > 0; i--) {
+      const p = order[i], [par, w] = parent.get(p), S = sum.get(p);
+      sum.set(par, sum.get(par) + S);
+      flows.push({ a: w.a, b: w.b, current: w.a === p ? S : -S });
+    }
+  }
+
+  // The equations behind the answer, for "Show math".
+  const L = nd => labelOf.get(nd);
+  const num = v => eng(v, "");
+  const rows = free.map(nd => {
+    const sym = [], val = [];
+    for (const r of resistors) {
+      const a = nodeOf(r.a), b = nodeOf(r.b);
+      if (a === b || (a !== nd && b !== nd)) continue;
+      const o = a === nd ? b : a;
+      sym.push(`(${L(nd)} − ${L(o)})/${id(r)}`);
+      val.push(`(${eng(volts(nd), "V")} − ${eng(volts(o), "V")})/${eng(r.value, "Ω")}`);
+    }
+    for (const f of forced) {
+      const a = nodeOf(f.a), b = nodeOf(f.b);
+      if (a === b || (a !== nd && b !== nd)) continue;
+      const sg = a === nd ? 1 : -1, cur = x[n + forced.indexOf(f)];
+      sym.push(`${sg > 0 ? "+" : "−"} I(${id(f)})`); val.push(`${sg * cur < 0 ? "−" : "+"} ${eng(Math.abs(cur), "A")}`);
+    }
+    for (const c of isources) {
+      const a = nodeOf(c.a), b = nodeOf(c.b);
+      if (a === b || (a !== nd && b !== nd)) continue;
+      const sg = a === nd ? 1 : -1;
+      sym.push(`${sg > 0 ? "+" : "−"} ${id(c)}`); val.push(`${sg * c.value < 0 ? "−" : "+"} ${eng(Math.abs(c.value), "A")}`);
+    }
+    const join = a => a.map((t, i) => (i === 0 ? t : t.startsWith("+") || t.startsWith("−") ? " " + t : " + " + t)).join("");
+    return { label: `Current balance at ${L(nd)}`, sym: join(sym) + " = 0", num: join(val) + " = 0" };
+  });
+  for (const f of forced) {
+    const val = f.type === "source" ? f.value : 0;
+    rows.push({ label: `${id(f)} fixes a voltage`, sym: `${L(nodeOf(f.a))} − ${L(nodeOf(f.b))} = ${eng(val, "V")}`, num: `${eng(volts(nodeOf(f.a)), "V")} − ${eng(volts(nodeOf(f.b)), "V")} = ${eng(val, "V")}` });
+  }
+  const math = { unknowns: [...free.map(nd => `V(${L(nd)})`), ...forced.map(f => `I(${id(f)})`)], rows, A: A0, z, x };
+  return { nodes, items: full, warnings, pointV, flows, math };
 }
 
 /* =========================================================
@@ -390,13 +504,15 @@ function parseValue(text) {
    ========================================================= */
 const STEP = 40;                       // world pixels per grid step at zoom 1
 const DIR = [[1,0],[0,1],[-1,0],[0,-1]];
-const UNIT = { res: "Ω", dc: "V" };
-const SOLVER_TYPE = { res: "resistor", dc: "source", ammeter: "ammeter", voltmeter: "voltmeter", switch: "switch" };
-const FULL = { res: "Resistor", dc: "DC source", gnd: "Ground", voltmeter: "Voltmeter", ammeter: "Ammeter", switch: "Switch" };
-const DEFAULT = { res: 1000, dc: 12 };
+const UNIT = { res: "Ω", dc: "V", lamp: "Ω", isrc: "A" };
+const SOLVER_TYPE = { res: "resistor", dc: "source", ammeter: "ammeter", voltmeter: "voltmeter", switch: "switch", lamp: "lamp", isrc: "isource" };
+const FULL = { res: "Resistor", dc: "DC source", gnd: "Ground", voltmeter: "Voltmeter", ammeter: "Ammeter", switch: "Switch", lamp: "Lamp", isrc: "Current source" };
+const DEFAULT = { res: 1000, dc: 12, lamp: 100, isrc: 0.01 };
 const UNITS = {
   res: [["mΩ", 1e-3], ["Ω", 1], ["kΩ", 1e3], ["MΩ", 1e6]],
-  dc:  [["mV", 1e-3], ["V", 1], ["kV", 1e3]]
+  dc:  [["mV", 1e-3], ["V", 1], ["kV", 1e3]],
+  lamp: [["mΩ", 1e-3], ["Ω", 1], ["kΩ", 1e3], ["MΩ", 1e6]],
+  isrc: [["µA", 1e-6], ["mA", 1e-3], ["A", 1]]
 };
 // Show a part's value in the unit that reads best (4700 Ω shows as 4.7 kΩ).
 function showValue(c) {
@@ -406,11 +522,15 @@ function showValue(c) {
   let k = 0; list.forEach(([, f], i) => { if (Math.abs(c.value) >= f * 0.99999) k = i; });
   sel.selectedIndex = k;
   $("value").value = String(Number((c.value / list[k][1]).toPrecision(6)));
+  if (document.activeElement !== $("slide")) $("slide").value = valueToSlide(c, c.value);
 }
+// The slider: resistors, lamps and current sources go up in decades, sources go 0 to 24 V.
+function slideToValue(c, t) { return c.type === "dc" ? Number((t / 1000 * 24).toPrecision(3)) : Number((10 ** (t / 1000 * 6 + (c.type === "isrc" ? -6 : 0))).toPrecision(3)); }
+function valueToSlide(c, v) { return Math.max(0, Math.min(1000, c.type === "dc" ? v / 24 * 1000 : (Math.log10(Math.max(v, 1e-12)) - (c.type === "isrc" ? -6 : 0)) / 6 * 1000)); }
 
 let state = { parts: [], nextId: 1 };
 let history = [], future = [];
-const ui = { clip: null, pasteN: 0, grid: true, snap: true, values: false, tool: "select", selected: null, pending: null, results: null, error: null, bad: [], view: { tx: 0, ty: 0, s: 1 } };
+const ui = { tone: 100, colors: true, animate: true, electron: false, probe: [], clip: null, pasteN: 0, grid: true, snap: true, values: false, tool: "select", selected: null, pending: null, results: null, error: null, bad: [], view: { tx: 0, ty: 0, s: 1 } };
 
 const endsOf = c => {
   if (c.type === "gnd") return { a: `${c.x},${c.y}`, b: null };
@@ -421,17 +541,18 @@ const endsOf = c => {
 function idOf(c) {
   if (c.type === "wire") return "wire";
   if (c.type === "gnd") return "GND";
+  if (c.name) return c.name;
   const same = state.parts.filter(p => p.type === c.type);
-  if (c.type === "dc" && same.length === 1) return "Vs";
+  if ((c.type === "dc" || c.type === "isrc") && same.length === 1) return SOLVER_PREFIX[SOLVER_TYPE[c.type]];
   return SOLVER_PREFIX[SOLVER_TYPE[c.type]] + (same.indexOf(c) + 1);
 }
 
-function toSolverParts() {
-  return state.parts.map(c => {
+function toSolverParts(parts = state.parts) {
+  return parts.map(c => {
     if (c.type === "wire") return { type: "wire", a: c.a, b: c.b, ref: c };
     if (c.type === "gnd") return { type: "ground", a: endsOf(c).a, ref: c };
     const e = endsOf(c);
-    return { type: SOLVER_TYPE[c.type], a: e.a, b: e.b, value: c.value, closed: c.closed, ref: c };
+    return { type: SOLVER_TYPE[c.type], a: e.a, b: e.b, value: c.value, closed: c.closed, name: c.name, ref: c };
   });
 }
 
@@ -447,8 +568,15 @@ function undo() { if (!history.length) return; future.push(snapshot()); restore(
 function redo() { if (!future.length) return; history.push(snapshot()); restore(future.pop()); say("Redone."); }
 
 // Every change makes the old results out of date.
+const AUTOSAVE_KEY = "dc-circuit-simulator-autosave";
+let autosaveTimer = null;
+function scheduleAutosave() {
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => { try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ parts: state.parts, nextId: state.nextId })); } catch (e) { /* storage blocked */ } }, 500);
+}
 function edited() {
-  ui.results = null; ui.error = null; ui.bad = [];
+  ui.results = null; ui.error = null; ui.bad = []; ui.probe = [];
+  scheduleAutosave();
   if (ui.selected && !state.parts.includes(ui.selected)) ui.selected = state.parts.find(p => p.id === ui.selected.id) || null;
   renderResults(); refresh();
 }
@@ -467,7 +595,10 @@ function hintFor(tool) {
     gnd: "Ground: tap the point that is 0 V.",
     voltmeter: "Voltmeter: tap a grid point to place it across the part you want to measure.",
     ammeter: "Ammeter: tap a grid point to place it in series with the branch.",
-    switch: "Switch: tap a grid point to place it. Use the Switch button to open or close it."
+    switch: "Switch: tap a grid point to place it. Use the Switch button to open or close it.",
+    probe: "Probe: press Run, then tap a wire or part end to read its voltage. Tap a second point for the difference.",
+    isrc: "Current source: tap a grid point. The arrow shows the direction the current is pushed.",
+    lamp: "Lamp: tap a grid point. It glows more when more power flows through it."
   })[tool];
 }
 
@@ -563,7 +694,7 @@ function pasteClip() {
   if (!ui.clip) return say("Nothing copied yet. Select a part and tap Copy.");
   pushUndo();
   const c = JSON.parse(JSON.stringify(ui.clip));
-  c.id = state.nextId++;
+  c.id = state.nextId++; delete c.name;
   let off = ++ui.pasteN;
   if (c.type === "wire") { c.a = shift(c.a, off, off); c.b = shift(c.b, off, off); }
   else {
@@ -597,7 +728,7 @@ function toggleSwitch() {
   sw.closed = !sw.closed;
   edited();
   say(`${idOf(sw)} is now ${sw.closed ? "closed" : "open"}.`);
-  if (wasRunning) run();
+  if (wasRunning) solveNow();
 }
 
 function applyValue() {
@@ -607,7 +738,7 @@ function applyValue() {
   const factor = UNITS[c.type][$("unit").selectedIndex][1];
   // a plain number uses the chosen unit; typing 4.7k or 2M still works too
   const v = /^[+-]?(\d+\.?\d*|\.\d+)$/.test(raw) ? Number(raw) * factor : parseValue(raw);
-  if (!Number.isFinite(v) || (c.type === "res" && v <= 0)) return say("Use a number such as 470, 4.7k or 2M. Resistance must be above 0.");
+  if (!Number.isFinite(v) || ((c.type === "res" || c.type === "lamp") && v <= 0)) return say("Use a number such as 470, 4.7k or 2M. Resistance must be above 0.");
   pushUndo();
   c.value = v;
   edited(); showValue(c); say(`${idOf(c)} set to ${eng(v, UNIT[c.type])}.`);
@@ -736,11 +867,22 @@ function drawSymbol(g, c) {
     case "res":
       S("M-40 0H-22M22 0H40"); el("rect", { class: "sym fill", x: -22, y: -8, width: 44, height: 16 }, g); break;
     case "dc":
-      S("M-40 0H-5M5 0H40"); S("M-5 -13V13", "plate"); S("M5 -7V7", "plate");
+      S("M-40 0H-5", ui.colors ? "lead-pos" : ""); S("M5 0H40", ui.colors ? "lead-neg" : ""); S("M-5 -13V13", "plate"); S("M5 -7V7", "plate");
       el("text", { x: -17, y: -8, "text-anchor": "middle", transform: `rotate(${-c.rot * 90} -17 -8)` }, g, "+"); break;
     case "ammeter": case "voltmeter":
       S("M-40 0H-15M15 0H40"); el("circle", { class: "sym fill", cx: 0, cy: 0, r: 15 }, g);
       el("text", { x: 0, y: 4.5, "text-anchor": "middle", transform: `rotate(${-c.rot * 90})`, style: "font-weight:700" }, g, c.type === "ammeter" ? "A" : "V"); break;
+    case "isrc":
+      S("M-40 0H-15M15 0H40"); el("circle", { class: "sym fill", cx: 0, cy: 0, r: 15 }, g); S("M-8 0H7M2 -5L8 0L2 5");
+      break;
+    case "lamp": {
+      S("M-40 0H-15M15 0H40"); el("circle", { class: "sym fill", cx: 0, cy: 0, r: 15 }, g);
+      const it = ui.results && ui.results.items.find(i => i.part.ref === c);
+      const glow = it && !it.dead ? Math.min(1, Math.sqrt(Math.max(0, it.power) / 0.5)) : 0;
+      if (glow > 0.02) el("circle", { cx: 0, cy: 0, r: 14, fill: "#ffd23f", opacity: (0.25 + 0.7 * glow).toFixed(2) }, g);
+      S("M-10 -10L10 10M-10 10L10 -10");
+      break;
+    }
     case "switch":
       S("M-40 0H-16M16 0H40"); el("circle", { class: "sym fill", cx: -16, cy: 0, r: 2.5 }, g); el("circle", { class: "sym fill", cx: 16, cy: 0, r: 2.5 }, g);
       S(c.closed ? "M-16 0L16 0" : "M-16 0L13 -16"); break;
@@ -757,6 +899,17 @@ function describeComp(c) {
 const ARROW_PATH = "M-9 0H3M2 -3L9 0L2 3Z";   // thin shaft with a small sharp head
 
 /* ----- label placement: try several spots, keep the one that overlaps least ----- */
+// The dots are moved by a small timer, so they move even where the phone has CSS animation turned off.
+let flowItems = [], flowClock = 0, flowLast = null;
+const flowOffset = (speed, dir) => String(-((flowClock * speed * dir) % 14));
+function tickFlow(now) {
+  if (flowLast !== null && ui.animate) flowClock += Math.min(0.1, (now - flowLast) / 1000);
+  flowLast = now;
+  if (ui.animate) for (const f of flowItems) f.line.setAttribute("stroke-dashoffset", flowOffset(f.speed, f.dir));
+  requestAnimationFrame(tickFlow);
+}
+requestAnimationFrame(tickFlow);
+
 const LBL = { obst: [], placed: [] };
 function textBox(x, y, anchor, text, bold) {
   const w = text.length * (bold ? 7.2 : 6.4);
@@ -797,7 +950,7 @@ function drawComp(c, T, exp) {
   const cx = c.x * STEP, cy = c.y * STEP;
   if (c.type === "gnd") {
     const g = el("g", { class: "comp" + sel, transform: `translate(${cx} ${cy})` }, T);
-    el("path", { class: "sym", d: "M0 0V12M-14 12H14M-9 19H9M-4 26H4" }, g);
+    el("path", { class: "sym" + (ui.colors ? " gndsym" : ""), d: "M0 0V12M-14 12H14M-9 19H9M-4 26H4" }, g);
     return;
   }
   const g = el("g", { class: "comp" + sel, transform: `translate(${cx} ${cy}) rotate(${c.rot * 90})` }, T);
@@ -837,18 +990,59 @@ function drawComp(c, T, exp) {
   }
   // Current direction: a small arrow beside the part (always shown after Run).
   if (flowing) {
-    const [dx, dy] = DIR[c.rot], flip = item.current < 0 ? -1 : 1;
+    const [dx, dy] = DIR[c.rot], flip = (item.current < 0) !== ui.electron ? -1 : 1;
     const ang = Math.atan2(dy * flip, dx * flip) * 180 / Math.PI;
     const ax = vertical ? cx - best.k.side * 22 : cx, ay = vertical ? cy : cy + 22;
     el("path", { class: "arrow", d: ARROW_PATH, transform: `translate(${ax} ${ay}) rotate(${ang})` }, T);
   }
 }
 
+// Which supply terminal does a point belong to, going only through wires? Returns "pos", "neg" or "".
+function colorNets() {
+  const ends = new Set();
+  for (const p of state.parts) {
+    if (p.type === "wire") { ends.add(p.a); ends.add(p.b); }
+    else { const e = endsOf(p); ends.add(e.a); if (e.b) ends.add(e.b); }
+  }
+  const root = new Map([...ends].map(p => [p, p]));
+  const top = p => { const r = root.get(p); if (r === p) return p; const t = top(r); root.set(p, t); return t; };
+  for (const w of state.parts.filter(p => p.type === "wire")) {
+    const [ax, ay] = xy(w.a);
+    const far = p => Math.abs(xy(p)[0] - ax) + Math.abs(xy(p)[1] - ay);
+    const cuts = [w.a, ...[...ends].filter(p => inside(p, w.a, w.b)).sort((p, q) => far(p) - far(q)), w.b];
+    for (let i = 1; i < cuts.length; i++) root.set(top(cuts[i - 1]), top(cuts[i]));
+  }
+  const plus = new Set(), minus = new Set();
+  for (const c of state.parts) if (c.type === "dc") { const e = endsOf(c); plus.add(top(e.a)); minus.add(top(e.b)); }
+  return p => { if (!root.has(p)) return ""; const r = top(p); return plus.has(r) ? "pos" : minus.has(r) ? "neg" : ""; };
+}
+
 // Draws the whole circuit into T. exp = true for a picture: no selection, no markers.
 function renderWorld(T, exp) {
+  // Only the wires joined to a supply's + terminal are red, and those joined to its − terminal are black.
+  const toneOf = ui.colors ? colorNets() : () => "";
   for (const w of state.parts.filter(p => p.type === "wire")) {
     const [x1, y1] = px(w.a), [x2, y2] = px(w.b);
-    el("line", { class: "wire" + (!exp && ui.selected === w ? " sel" : ""), x1, y1, x2, y2 }, T);
+    const t = toneOf(w.a);
+    el("line", { class: "wire" + (t ? " " + t : "") + (!exp && ui.selected === w ? " sel" : ""), x1, y1, x2, y2 }, T);
+  }
+  // Moving dots: dots run along every wire piece and part that carries current. Faster dots mean more current.
+  flowItems = [];
+  if (ui.results && !exp) {
+    const flowLine = (a, b, cur) => {
+      if (Math.abs(cur) < 1e-12) return;
+      const [x1, y1] = px(a), [x2, y2] = px(b);
+      const speed = 12 + 26 * Math.log10(1 + Math.abs(cur) / 1e-4);      // screen px per second
+      const dir = (cur < 0) !== ui.electron ? -1 : 1;
+      const line = el("line", { class: "flow", x1, y1, x2, y2, "stroke-dashoffset": flowOffset(speed, dir) }, T);
+      flowItems.push({ line, speed, dir });
+    };
+    for (const f of ui.results.flows) flowLine(f.a, f.b, f.current);
+    for (const it of ui.results.items) {
+      const c = it.part;
+      if (it.dead || c.type === "voltmeter") continue;
+      flowLine(c.a, c.b, it.current);
+    }
   }
 
   // Node labels sit on the side away from the part that ends there; place them first so part labels avoid them.
@@ -880,6 +1074,12 @@ function renderWorld(T, exp) {
     if (ui.pending) { const [x, y] = px(ui.pending); el("circle", { class: "pending", cx: x, cy: y, r: 7 }, T); }
     for (const p of ui.bad) { const [x, y] = px(p); el("circle", { class: "bad", cx: x, cy: y, r: 14 }, T); }
   }
+  if (!exp && ui.results) ui.probe.forEach((p, i) => {
+    if (!ui.results.pointV.has(p)) return;
+    const [x, y] = px(p);
+    el("circle", { class: "probe", cx: x, cy: y, r: 10 }, T);
+    el("text", { class: "node", x: x + 13, y: y - 10, "text-anchor": "start" }, T, `P${i + 1} ${eng(ui.results.pointV.get(p), "V")}`);
+  });
   for (const l of nodeLabels) el("text", { class: "node", x: l.x, y: l.y, "text-anchor": l.anchor }, T, l.text);
 }
 
@@ -911,13 +1111,19 @@ function refresh() {
   $("tDelete").disabled = !c;
   $("tCopy").disabled = !c;
   $("tPaste").disabled = !ui.clip;
-  $("tTheme").textContent = currentTheme() === "dark" ? "Light" : "Dark";
+  for (const [id, text, on] of [["tColors", `Colors ${ui.colors ? "on" : "off"}`, ui.colors], ["tFlow", ui.electron ? "Electron flow" : "Conventional flow", ui.electron], ["tAnimate", `Animation ${ui.animate ? "on" : "off"}`, ui.animate]]) {
+    $(id).textContent = text; $(id).classList.toggle("on", on); $(id).setAttribute("aria-pressed", on);
+  }
+  board.classList.toggle("paused", !ui.animate);
+  $("legend").hidden = !(ui.colors && state.parts.some(p => p.type === "dc"));
   $("tUndo").disabled = !history.length;
   $("tRedo").disabled = !future.length;
-  $("inspect").hidden = !(c && UNIT[c.type]);
-  if (c && UNIT[c.type]) {
+  $("inspect").hidden = !part;
+  $("tProbe").classList.toggle("on", ui.tool === "probe");
+  if (part) {
     $("selname").textContent = idOf(c);
-    if (document.activeElement !== $("value") && document.activeElement !== $("unit")) showValue(c);
+    $("valctl").hidden = !UNIT[c.type]; $("slide").hidden = !UNIT[c.type];
+    if (UNIT[c.type] && document.activeElement !== $("value") && document.activeElement !== $("unit")) showValue(c);
   }
   draw();
 }
@@ -959,10 +1165,14 @@ function renderResults() {
   add("p", "Arrows on the circuit show the current direction. Turn Values on to see the numbers there.", "note");
 }
 
-function run() {
+function solveNow() {
   try { ui.results = solve(toSolverParts()); ui.error = null; ui.bad = ui.results.warnings.flatMap(w => w.points); }
   catch (e) { ui.results = null; ui.error = e.message; ui.bad = e.points || []; }
   renderResults(); refresh();
+}
+function run() {
+  ui.selected = null;                    // the value panel gets out of the way of the circuit
+  solveNow();
   $("results").hidden = false;
   $("results").scrollTop = 0;
 }
@@ -1070,6 +1280,7 @@ board.addEventListener("pointermove", e => {
   if (!gesture.moved && Math.hypot(e.clientX - gesture.sx, e.clientY - gesture.sy) < 6) return;
   gesture.moved = true;
   if (gesture.kind === "pan") {
+    if (ui.selected) { ui.selected = null; refresh(); }
     ui.view.tx += e.clientX - gesture.lx; ui.view.ty += e.clientY - gesture.ly;
     gesture.lx = e.clientX; gesture.ly = e.clientY;
     draw();
@@ -1116,6 +1327,20 @@ function tap(cx, cy) {
   const point = snapPoint(gx, gy);
   const [sx, sy] = xy(point);
   if (ui.tool === "select") { select(hitTest(gx, gy)); return; }
+  if (ui.tool === "probe") {
+    if (!ui.results) { run(); if (!ui.results) return; }
+    const pv = ui.results.pointV;
+    let best = null, bd = 0.7;
+    for (const p of pv.keys()) { const [x, y] = xy(p); const d = Math.hypot(gx - x, gy - y); if (d < bd) { bd = d; best = p; } }
+    if (!best) return say("Tap on a wire or a part end to read its voltage.");
+    if (ui.probe.length >= 2) ui.probe = [];
+    ui.probe.push(best);
+    const nodeName = p => (ui.results.nodes.find(n => n.points.includes(p)) || {}).label;
+    const [p1, p2] = ui.probe;
+    say(p2 ? `P1 ${eng(pv.get(p1), "V")} (${nodeName(p1)}), P2 ${eng(pv.get(p2), "V")} (${nodeName(p2)}). P1 − P2 = ${eng(pv.get(p1) - pv.get(p2), "V")}.`
+           : `P1 at ${name(p1)} (${nodeName(p1)}) is ${eng(pv.get(p1), "V")}. Tap a second point for the voltage between them.`);
+    refresh(); return;
+  }
   if (ui.tool === "wire") {
     if (!ui.pending) {
       const blocker = bodyAt(point);
@@ -1141,7 +1366,7 @@ function tap(cx, cy) {
 /* =========================================================
    7b. Export a picture (PNG or PDF) and share it
    ========================================================= */
-const EXPORT_CSS = ".wire,.sym{stroke:#111;stroke-width:2;fill:none;stroke-linecap:round}.sym.fill{fill:#fff}.plate{stroke-width:3}.junction{fill:#111}.arrow{fill:#0b6e63;stroke:#0b6e63;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}.tl{stroke:#bbb;stroke-width:1}" +
+const EXPORT_CSS = ".wire,.sym{stroke:#111;stroke-width:2;fill:none;stroke-linecap:round}.sym.fill{fill:#fff}.plate{stroke-width:3}.junction{fill:#111}.arrow{fill:#0b6e63;stroke:#0b6e63;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}.tl{stroke:#bbb;stroke-width:1}.wire.pos,.lead-pos{stroke:#d93025;stroke-width:2.8}.wire.neg,.lead-neg{stroke:#000;stroke-width:2.8}.gndsym{stroke:#c99700;stroke-width:3}" +
   "text{font:12px Arial,Helvetica,sans-serif;fill:#111;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}text.res,text.node{fill:#0b6e63;font-weight:700}text.th{fill:#555;font-weight:700}text.h{font-size:13px;font-weight:700}";
 
 function drawResultTables(T) {
@@ -1319,6 +1544,7 @@ async function shareCircuit() {
 for (const b of document.querySelectorAll("[data-comp]")) b.addEventListener("click", () => setTool(ui.tool === b.dataset.comp ? "select" : b.dataset.comp));
 $("tSelect").addEventListener("click", () => setTool("select"));
 $("tWire").addEventListener("click", () => setTool(ui.tool === "wire" ? "select" : "wire"));
+$("tProbe").addEventListener("click", () => setTool(ui.tool === "probe" ? "select" : "probe"));
 $("tRun").addEventListener("click", run);
 $("tSwitch").addEventListener("click", toggleSwitch);
 $("tRotate").addEventListener("click", rotateSelected);
@@ -1338,11 +1564,50 @@ $("tFit").addEventListener("click", () => { fitView(); say("Fitted the circuit t
 $("tReset").addEventListener("click", resetValues);
 $("tTheme").addEventListener("click", toggleTheme);
 $("tHelp").addEventListener("click", openHelp);
+$("tColors").addEventListener("click", () => { ui.colors = !ui.colors; say(ui.colors ? "Wires coloured by voltage: red is +, black is −, yellow is 0 V." : "Wire colours off."); refresh(); });
+$("tFlow").addEventListener("click", () => { ui.electron = !ui.electron; say(ui.electron ? "Electron flow: dots and arrows go from − to +." : "Conventional flow: dots and arrows go from + to −."); refresh(); });
+$("tAnimate").addEventListener("click", () => { ui.animate = !ui.animate; say(ui.animate ? "Animation playing." : "Animation paused."); refresh(); });
 $("tShare").addEventListener("click", shareCircuit);
+$("tLink").addEventListener("click", shareLink);
+$("tMath").addEventListener("click", openMath);
+$("tSweep").addEventListener("click", openSweep);
+$("tSelfTest").addEventListener("click", openSelfTest);
 $("tZoomIn").addEventListener("click", () => zoomCentre(1.25));
 $("tZoomOut").addEventListener("click", () => zoomCentre(0.8));
 $("tClear").addEventListener("click", clearAll);
 $("apply").addEventListener("click", applyValue);
+{ // live slider: change a value and see the circuit react (if it has been run, it is solved again at once)
+  let fresh = true;
+  const sl = $("slide");
+  sl.addEventListener("pointerdown", () => { fresh = true; });
+  sl.addEventListener("change", () => { fresh = true; });
+  sl.addEventListener("input", () => {
+    const c = ui.selected;
+    if (!c || !UNIT[c.type]) return;
+    const was = !!ui.results;
+    if (fresh) { pushUndo(); fresh = false; }
+    c.value = slideToValue(c, +sl.value);
+    edited(); if (was) solveNow();
+    say(`${idOf(c)} = ${eng(c.value, UNIT[c.type])}`);
+  });
+}
+$("selname").addEventListener("click", () => { if (ui.selected) openRename(ui.selected); });
+function openRename(c) {
+  const input = h("input", { type: "text", maxlength: "8", "aria-label": "Part name", value: idOf(c) });
+  const msg = h("p", { class: "note" }, "1 to 8 letters or digits, starting with a letter. Names show on the circuit and in the results.");
+  const go = () => {
+    const v = input.value.trim();
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,7}$/.test(v)) { msg.textContent = "Use 1 to 8 letters or digits, starting with a letter."; return; }
+    if (state.parts.some(p => p !== c && p.type !== "wire" && p.type !== "gnd" && idOf(p).toLowerCase() === v.toLowerCase())) { msg.textContent = `${v} is already used by another part.`; return; }
+    pushUndo(); c.name = v; closeModal(); edited(); say(`Renamed to ${v}.`);
+  };
+  input.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+  openModal("Rename part", input, msg, h("div", { class: "actions" },
+    h("button", { class: "primary", onclick: go }, "Rename"),
+    h("button", { onclick: () => { pushUndo(); delete c.name; closeModal(); edited(); say("Back to the automatic name."); } }, "Automatic name"),
+    h("button", { onclick: closeModal }, "Cancel")));
+  input.select();
+}
 { // drag the bar above the results to make that panel taller or shorter (down to hidden)
   const grip = $("grip"), box = $("results");
   let g = null;
@@ -1379,19 +1644,58 @@ window.addEventListener("resize", draw);
    ========================================================= */
 const EXAMPLES = {
   series: {
-    title: "Series circuit", text: "12 V source with two 1 kΩ resistors in a row. The current is 6 mA everywhere.",
+    title: "Series circuit", text: "12 V source with two 1 kΩ resistors in a row. The same 6 mA flows through everything.",
     P: [{ type: "dc", x: 0, y: 2, rot: 1, value: 12 }, { type: "res", x: 2, y: 0, rot: 0, value: 1000 }, { type: "res", x: 4, y: 2, rot: 1, value: 1000 }, { type: "gnd", x: 0, y: 4, rot: 0 }],
-    W: [["0,1","0,0"],["0,0","1,0"],["3,0","4,0"],["4,0","4,1"],["4,3","4,4"],["4,4","0,4"],["0,4","0,3"]]
+    W: [["0,1","0,0"],["0,0","1,0"],["3,0","4,0"],["4,0","4,1"],["4,3","4,4"],["4,4","0,4"],["0,4","0,3"]],
+    check: [["R1","current",0.006],["R2","current",0.006],["R1","across",6],["Vs","current",0.006]]
   },
   parallel: {
     title: "Parallel circuit", text: "12 V across 1 kΩ and 2 kΩ side by side. Both branches get the full 12 V.",
     P: [{ type: "dc", x: 0, y: 2, rot: 1, value: 12 }, { type: "res", x: 3, y: 2, rot: 1, value: 1000 }, { type: "res", x: 6, y: 2, rot: 1, value: 2000 }, { type: "gnd", x: 0, y: 4, rot: 0 }],
-    W: [["0,1","0,0"],["0,0","3,0"],["3,0","6,0"],["3,0","3,1"],["6,0","6,1"],["3,3","3,4"],["6,3","6,4"],["6,4","3,4"],["3,4","0,4"],["0,4","0,3"]]
+    W: [["0,1","0,0"],["0,0","3,0"],["3,0","6,0"],["3,0","3,1"],["6,0","6,1"],["3,3","3,4"],["6,3","6,4"],["6,4","3,4"],["3,4","0,4"],["0,4","0,3"]],
+    check: [["R1","current",0.012],["R2","current",0.006],["Vs","current",0.018]]
   },
   divider: {
     title: "Voltage divider", text: "12 V split by 2 kΩ and 1 kΩ. The voltmeter across R2 reads 4 V.",
     P: [{ type: "dc", x: 0, y: 2, rot: 1, value: 12 }, { type: "res", x: 2, y: 0, rot: 0, value: 2000 }, { type: "res", x: 4, y: 2, rot: 1, value: 1000 }, { type: "voltmeter", x: 6, y: 2, rot: 1 }, { type: "gnd", x: 0, y: 4, rot: 0 }],
-    W: [["0,1","0,0"],["0,0","1,0"],["3,0","4,0"],["4,0","4,1"],["4,0","6,0"],["6,0","6,1"],["4,3","4,4"],["6,3","6,4"],["6,4","4,4"],["4,4","0,4"],["0,4","0,3"]]
+    W: [["0,1","0,0"],["0,0","1,0"],["3,0","4,0"],["4,0","4,1"],["4,0","6,0"],["6,0","6,1"],["4,3","4,4"],["6,3","6,4"],["6,4","4,4"],["4,4","0,4"],["0,4","0,3"]],
+    check: [["R2","across",4],["VM1","across",4],["R1","across",8],["R1","current",0.004]]
+  },
+  mixed: {
+    title: "Series-parallel", text: "R1 in series with R2 and R3 side by side. R2 ∥ R3 = 1 kΩ, so the total is 2 kΩ and 6 mA flows.",
+    P: [{ type: "dc", x: 0, y: 2, rot: 1, value: 12 }, { type: "res", x: 2, y: 0, rot: 0, value: 1000 }, { type: "res", x: 4, y: 2, rot: 1, value: 2000 }, { type: "res", x: 6, y: 2, rot: 1, value: 2000 }, { type: "gnd", x: 0, y: 4, rot: 0 }],
+    W: [["0,1","0,0"],["0,0","1,0"],["3,0","4,0"],["4,0","4,1"],["4,0","6,0"],["6,0","6,1"],["4,3","4,4"],["6,3","6,4"],["6,4","4,4"],["4,4","0,4"],["0,4","0,3"]],
+    check: [["R1","current",0.006],["R2","current",0.003],["R3","current",0.003],["R1","across",6]]
+  },
+  bridge: {
+    title: "Wheatstone bridge", text: "10 V bridge with a 1 kΩ link R5 between the middle nodes. Unbalanced: 1.429 mA flows through R5.",
+    P: [{ type: "dc", x: 0, y: 4, rot: 1, value: 10 }, { type: "res", x: 2, y: 2, rot: 1, value: 1000 }, { type: "res", x: 8, y: 2, rot: 1, value: 2000 }, { type: "res", x: 2, y: 6, rot: 1, value: 2000 }, { type: "res", x: 8, y: 6, rot: 1, value: 1000 }, { type: "res", x: 5, y: 4, rot: 0, value: 1000 }, { type: "gnd", x: 0, y: 8, rot: 0 }],
+    W: [["0,3","0,0"],["0,0","2,0"],["2,0","8,0"],["2,1","2,0"],["8,0","8,1"],["2,3","2,4"],["2,4","2,5"],["8,3","8,4"],["8,4","8,5"],["2,4","4,4"],["6,4","8,4"],["2,7","2,8"],["8,7","8,8"],["2,8","8,8"],["0,5","0,8"],["0,8","2,8"]],
+    check: [["R5","current",0.001428571],["R1","across",4.285714],["R3","across",5.714286],["R2","across",5.714286],["R4","across",4.285714]]
+  },
+  twosources: {
+    title: "Two sources", text: "12 V and 9 V feed one node through 1 kΩ and 2 kΩ; R3 = 1 kΩ to ground. The node sits at 6.6 V.",
+    P: [{ type: "dc", x: 0, y: 2, rot: 1, value: 12 }, { type: "res", x: 2, y: 0, rot: 0, value: 1000 }, { type: "res", x: 6, y: 0, rot: 0, value: 2000 }, { type: "res", x: 4, y: 2, rot: 1, value: 1000 }, { type: "dc", x: 8, y: 2, rot: 1, value: 9 }, { type: "gnd", x: 4, y: 4, rot: 0 }],
+    W: [["0,1","0,0"],["0,0","1,0"],["3,0","4,0"],["4,0","5,0"],["7,0","8,0"],["8,0","8,1"],["4,0","4,1"],["4,3","4,4"],["0,3","0,4"],["8,3","8,4"],["0,4","8,4"]],
+    check: [["R1","current",0.0054],["R2","current",0.0012],["R3","current",0.0066],["R3","across",6.6]]
+  },
+  currentsource: {
+    title: "Current source", text: "A 10 mA current source feeds 1 kΩ and 2 kΩ in parallel: 6.667 V across both.",
+    P: [{ type: "isrc", x: 0, y: 2, rot: 3, value: 0.01 }, { type: "res", x: 3, y: 2, rot: 1, value: 1000 }, { type: "res", x: 6, y: 2, rot: 1, value: 2000 }, { type: "gnd", x: 0, y: 4, rot: 0 }],
+    W: [["0,1","0,0"],["0,0","3,0"],["3,0","6,0"],["3,0","3,1"],["6,0","6,1"],["3,3","3,4"],["6,3","6,4"],["6,4","3,4"],["3,4","0,4"],["0,4","0,3"]],
+    check: [["R1","across",6.666667],["R1","current",0.006666667],["R2","current",0.003333333]]
+  },
+  lamp: {
+    title: "Lamp and switch", text: "12 V, a switch and a 100 Ω lamp. Closed: 120 mA and the lamp glows. Select the switch and press Switch to turn it off.",
+    P: [{ type: "dc", x: 0, y: 2, rot: 1, value: 12 }, { type: "switch", x: 2, y: 0, rot: 0, closed: true }, { type: "lamp", x: 4, y: 2, rot: 1, value: 100 }, { type: "gnd", x: 0, y: 4, rot: 0 }],
+    W: [["0,1","0,0"],["0,0","1,0"],["3,0","4,0"],["4,0","4,1"],["4,3","4,4"],["4,4","0,4"],["0,4","0,3"]],
+    check: [["L1","current",0.12],["L1","across",12]]
+  },
+  meters: {
+    title: "Ammeter and voltmeter", text: "An ammeter in series reads 12 mA. A voltmeter across the resistor reads 12 V.",
+    P: [{ type: "dc", x: 0, y: 2, rot: 1, value: 12 }, { type: "ammeter", x: 2, y: 0, rot: 0 }, { type: "res", x: 4, y: 2, rot: 1, value: 1000 }, { type: "voltmeter", x: 6, y: 2, rot: 1 }, { type: "gnd", x: 0, y: 4, rot: 0 }],
+    W: [["0,1","0,0"],["0,0","1,0"],["3,0","4,0"],["4,0","4,1"],["4,0","6,0"],["6,0","6,1"],["4,3","4,4"],["6,3","6,4"],["6,4","4,4"],["4,4","0,4"],["0,4","0,3"]],
+    check: [["A1","current",0.012],["VM1","across",12],["R1","current",0.012]]
   }
 };
 function buildExample(key) {
@@ -1413,35 +1717,292 @@ function openHelp() {
   const li = t => h("li", {}, t);
   openModal("How to use",
     h("h4", {}, "Build"),
-    h("ul", {}, li("Tap a part in the left list, then tap the grid to place it. Tap the same part again to stop."), li("Wire: tap the start, then each next point. A wire stops at a part's end and never crosses a part."), li("Select a resistor or source to type its value and pick a unit."), li("Drag a part to move it. Drag empty space to pan. Pinch or use Zoom to resize.")),
-    h("h4", {}, "Solve"),
-    h("ul", {}, li("Press Run. Arrows show current direction. Values shows the numbers on the circuit."), li("Drag the bar above the results up or down to resize or hide them."), li("Switch: select it, tap Switch to open or close. The results update.")),
+    h("ul", {}, li("Tap a part in the left list, then tap the grid to place it. Tap the same part again to stop."), li("Wire: tap the start, then each next point. A wire stops at a part's end and never crosses a part."), li("Select a part: type its value and pick a unit, or drag the slider. Tap its name to rename it."), li("Drag a part to move it. Drag empty space to pan. Pinch or use Zoom to resize.")),
+    h("h4", {}, "Solve and look"),
+    h("ul", {}, li("Press Run (top right of the grid). Dots move along the wires: faster dots mean more current. Arrows show the direction."), li("Wire colours: red is a positive voltage, black is negative, yellow is 0 V (ground)."), li("After Run, moving the slider solves the circuit again at once. Switch: select it, tap Switch."), li("Probe: tap a wire or part end for its voltage, tap a second point for the difference."), li("Show math: the equations behind the answer. Graph: plot a result while one value changes."), li("Drag the bar above the results up or down to resize or hide them.")),
+    h("h4", {}, "Keep and share"),
+    h("ul", {}, li("Your circuit is saved automatically in this browser. Save keeps named copies."), li("Export makes one picture or PDF with the circuit and the results. Share link sends a link that opens the same circuit."), li("Self-test checks the solver against hand-calculated circuits.")),
     h("h4", {}, "Keyboard shortcuts"),
     h("ul", {}, li("Delete: delete the selected part"), li("Ctrl + Z: undo     Ctrl + Y: redo"), li("R: rotate     Ctrl + C / Ctrl + V: copy / paste"), li("Esc: stop the current tool")),
     h("h4", {}, "Red rings"),
-    h("ul", {}, li("A red ring marks the point that makes the circuit unsolvable. Read the message under the circuit.")),
+    h("ul", {}, li("A red ring marks a loose end or the point that makes the circuit unsolvable. Read the message under the circuit.")),
     h("div", { class: "actions" }, h("button", { onclick: closeModal }, "Close")));
 }
 
-const THEME_KEY = "dc-circuit-simulator-theme";
-const currentTheme = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-function toggleTheme() {
-  const t = currentTheme() === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = t;
-  try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* not kept */ }
-  refresh();
+/* ----- Show math ----- */
+function openMath() {
+  if (!ui.results) { run(); if (!ui.results) return; }
+  const m = ui.results.math, fmt = v => (Math.abs(v) < 1e-10 ? "0" : String(Number(v.toPrecision(4))));
+  const table = h("table", {}, h("tr", {}, h("th", {}, ""), ...m.unknowns.map(u => h("th", {}, u)), h("th", {}, "= z")),
+    ...m.A.map((row, i) => h("tr", {}, h("th", {}, i < m.rows.length && m.rows[i].label.startsWith("Current") ? m.rows[i].label.replace("Current balance at ", "KCL ") : (m.rows[i] ? m.rows[i].label.split(" ")[0] : `Eq ${i + 1}`)), ...row.map(v => h("td", {}, fmt(v))), h("td", {}, fmt(m.z[i])))));
+  openModal("Show math",
+    h("p", { class: "note" }, "Nodal analysis writes one current balance at every node except GND (the 0 V reference), plus one equation for each source or meter that fixes a voltage. Then it solves A·x = z."),
+    h("h4", {}, "Unknowns"), h("pre", {}, m.unknowns.join(",  ")),
+    h("h4", {}, "Equations, with the answers put back in"),
+    ...m.rows.map(r => h("div", { class: "eq" }, h("small", { class: "note" }, r.label), h("pre", {}, r.sym), h("pre", {}, r.num))),
+    h("h4", {}, "Matrix form A · x = z"), h("div", { style: "overflow-x:auto" }, table),
+    h("h4", {}, "Solution"), h("pre", {}, m.unknowns.map((u, i) => `${u} = ${eng(m.x[i], u.startsWith("V") ? "V" : "A")}`).join("\n")),
+    h("div", { class: "actions" }, h("button", { onclick: closeModal }, "Close")));
 }
-try { const t = localStorage.getItem(THEME_KEY); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* ignore */ }
 
-function loadExample() {
-  state = buildExample("series");
+/* ----- Graph: plot one result while one value changes ----- */
+const siText = v => { const [f, p] = [[1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "u"]].find(([f]) => Math.abs(v) >= f * 0.99999) || [1e-6, "u"]; return String(Number((v / f).toPrecision(3))) + p; };
+// Round tick values (1, 2, 5 times a power of ten) that cover lo..hi.
+function niceTicks(lo, hi, n) {
+  const raw = (hi - lo) / Math.max(1, n - 1), e = 10 ** Math.floor(Math.log10(raw)), f = raw / e;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * e;
+  const ticks = [];
+  for (let v = Math.floor(lo / step + 1e-9) * step; v <= hi + step * 1e-6 + (ticks.length ? 0 : 1e9) && ticks.length < 20; v += step) { ticks.push(+v.toPrecision(12)); if (v >= hi - step * 1e-6) break; }
+  return ticks;
+}
+const prefixFor = m => [[1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"]].find(([f]) => m >= f * 0.99999) || [1e-9, "n"];
+
+// A line chart in the style of the circuit tools: round axis numbers, grid, area under the curve, touch to read values.
+function drawChart(host, xs, ys, o) {
+  host.replaceChildren();
+  const pts = ys.map((y, i) => [xs[i], y]).filter(([, y]) => Number.isFinite(y));
+  if (pts.length < 2) { host.textContent = "The circuit could not be solved over that range."; return; }
+  const W = 360, H = 250, l = 54, r = 14, t = 12, b = 46;
+  let lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1]));
+  if (lo >= 0 && lo <= hi * 0.6) lo = 0;
+  if (hi <= 0 && hi >= lo * 0.6) hi = 0;
+  if (hi - lo < 1e-15) { const d = Math.abs(hi) * 0.1 || 1; lo -= d; hi += d; }
+  const yt = niceTicks(lo, hi, 6), y0 = yt[0], y1 = yt[yt.length - 1];
+  const [yf, yp] = prefixFor(Math.max(Math.abs(y0), Math.abs(y1)));
+  const xa = o.xlog ? Math.log10(xs[0]) : xs[0], xb = o.xlog ? Math.log10(xs[xs.length - 1]) : xs[xs.length - 1];
+  const tx = x => (o.xlog ? Math.log10(x) : x);
+  const X = x => l + (tx(x) - xa) / (xb - xa) * (W - l - r), Y = y => t + (1 - (y - y0) / (y1 - y0)) * (H - t - b);
+
+  const svg = document.createElementNS(SVGNS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("class", "chart");
+  const defs = el("defs", {}, svg), grad = el("linearGradient", { id: "cg", x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+  el("stop", { offset: "0", "stop-color": "var(--accent)", "stop-opacity": ".30" }, grad); el("stop", { offset: "1", "stop-color": "var(--accent)", "stop-opacity": "0" }, grad);
+
+  for (const v of yt) {
+    el("line", { class: "gr", x1: l, y1: Y(v), x2: W - r, y2: Y(v) }, svg);
+    el("text", { x: l - 6, y: Y(v) + 4, "text-anchor": "end" }, svg, String(+(v / yf).toPrecision(6)));
+  }
+  // x axis: round numbers for a linear range, 1-2-5 per decade for a log range
+  let xt = [];
+  if (o.xlog) {
+    const k0 = Math.floor(xa) - 1, k1 = Math.ceil(xb) + 1, all = [];
+    for (let k = k0; k <= k1; k++) for (const m of [1, 2, 5]) { const v = m * 10 ** k; if (v >= xs[0] * 0.9999 && v <= xs[xs.length - 1] * 1.0001) all.push([v, m === 1]); }
+    const majors = all.filter(a => a[1]).length;
+    xt = all.map(([v, major]) => ({ v, label: major || majors < 3 }));
+  } else {
+    const [xf] = prefixFor(Math.max(Math.abs(xs[0]), Math.abs(xs[xs.length - 1])));
+    xt = niceTicks(xs[0], xs[xs.length - 1], 6).filter(v => v >= xs[0] - 1e-12 && v <= xs[xs.length - 1] + 1e-12).map(v => ({ v, label: true, f: xf }));
+  }
+  for (const k of xt) {
+    el("line", { class: k.label ? "gr" : "gm", x1: X(k.v), y1: t, x2: X(k.v), y2: H - b }, svg);
+    if (k.label) el("text", { x: X(k.v), y: H - b + 15, "text-anchor": "middle" }, svg, eng(k.v, o.xunit));
+  }
+  el("line", { class: "axis", x1: l, y1: t, x2: l, y2: H - b }, svg);
+  el("line", { class: "axis", x1: l, y1: H - b, x2: W - r, y2: H - b }, svg);
+  el("text", { x: (l + W - r) / 2, y: H - 8, "text-anchor": "middle" }, svg, o.xlabel);
+  el("text", { x: 13, y: (t + H - b) / 2, "text-anchor": "middle", transform: `rotate(-90 13 ${(t + H - b) / 2})` }, svg, `${o.ylabel} (${yp}${o.yunit})`);
+
+  const base = Y(Math.max(y0, Math.min(0, y1)));
+  const line = pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`);
+  el("path", { d: `M${X(pts[0][0]).toFixed(1)},${base} L${line.join(" L")} L${X(pts[pts.length - 1][0]).toFixed(1)},${base} Z`, fill: "url(#cg)" }, svg);
+  el("polyline", { class: "ln", points: line.join(" ") }, svg);
+  if (o.mark && Number.isFinite(o.mark.y)) {
+    el("circle", { cx: X(o.mark.x), cy: Y(o.mark.y), r: 5, fill: "var(--flow)", stroke: "var(--panel)", "stroke-width": 2 }, svg);
+  }
+  const cross = el("line", { class: "axis", y1: t, y2: H - b, style: "display:none;stroke-dasharray:3 3" }, svg);
+  const dot = el("circle", { r: 4.5, fill: "var(--accent)", stroke: "var(--panel)", "stroke-width": 2, style: "display:none" }, svg);
+
+  const title = h("div", { class: "ctitle" }, o.title);
+  const nowText = o.mark ? `Now: ${o.xname} = ${eng(o.mark.x, o.xunit)} → ${eng(o.mark.y, o.yunit)}` : "";
+  const readout = h("div", { class: "readout" }, nowText || "Touch the graph to read values.");
+  const pick = e => {
+    const rect = svg.getBoundingClientRect(), vx = (e.clientX - rect.left) / rect.width * W;
+    if (vx < l - 4 || vx > W - r + 4) return;
+    const f = Math.max(0, Math.min(1, (vx - l) / (W - l - r)));
+    const target = o.xlog ? 10 ** (xa + (xb - xa) * f) : xa + (xb - xa) * f;
+    let best = 0, bd = Infinity;
+    pts.forEach(([x, y], i) => { const d = Math.abs(tx(x) - tx(target)); if (d < bd) { bd = d; best = i; } });
+    const [x, y] = pts[best];
+    cross.setAttribute("x1", X(x)); cross.setAttribute("x2", X(x)); cross.style.display = "";
+    dot.setAttribute("cx", X(x)); dot.setAttribute("cy", Y(y)); dot.style.display = "";
+    readout.textContent = `${o.xname} = ${eng(x, o.xunit)} → ${eng(y, o.yunit)}`;
+  };
+  svg.addEventListener("pointerdown", pick); svg.addEventListener("pointermove", pick);
+  svg.addEventListener("pointerleave", () => { cross.style.display = "none"; dot.style.display = "none"; readout.textContent = nowText || "Touch the graph to read values."; });
+  host.append(title, readout, svg);
+}
+function openSweep() {
+  const cands = state.parts.filter(p => UNIT[p.type]);
+  if (!cands.length) return say("Add a resistor, lamp, current source or DC source first.");
+  if (!ui.results) { run(); if (!ui.results) return; }
+  const vary = h("select", {}, ...cands.map(c => h("option", { value: c.id }, `${idOf(c)} (${eng(c.value, UNIT[c.type])})`)));
+  const pick = ui.selected && cands.includes(ui.selected) ? ui.selected : cands.find(c => c.type === "res") || cands[0];
+  vary.value = pick.id;
+  const what = h("select", {});
+  for (const it of ui.results.items) if (!it.dead) {
+    what.append(h("option", { value: `i:${it.id}` }, `Current through ${it.id}`));
+    what.append(h("option", { value: `v:${it.id}` }, `Voltage across ${it.id}`));
+  }
+  for (const nd of ui.results.nodes) if (nd.label !== "GND") what.append(h("option", { value: `n:${nd.label}` }, `Voltage at ${nd.label}`));
+  what.value = `i:${idOf(pick)}`;
+  const from = h("input", { type: "text", "aria-label": "From" }), to = h("input", { type: "text", "aria-label": "To" });
+  const chart = h("div", {}), cap = h("p", { class: "note" });
+  const part = () => cands.find(c => String(c.id) === vary.value);
+  const defaults = () => { const c = part(); if (c.type === "dc") { from.value = "0"; to.value = siText(Math.max(2 * c.value, 1)); } else { from.value = siText(c.value / 10); to.value = siText(c.value * 10); } };
+  const plot = () => {
+    const c = part(), a = parseValue(from.value), b = parseValue(to.value), log = c.type !== "dc";
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) return void (cap.textContent = "Enter two different numbers, such as 100 and 10k.");
+    if (log && (a <= 0 || b <= 0)) return void (cap.textContent = "Resistance and current must be above 0.");
+    const N = 40, xs = Array.from({ length: N }, (_, k) => (log ? a * (b / a) ** (k / (N - 1)) : a + (b - a) * k / (N - 1)));
+    const [kind, key] = what.value.split(":");
+    const at = value => {
+      try {
+        const sp = toSolverParts(); sp.find(p => p.ref === c).value = value;
+        const r = solve(sp);
+        if (kind === "n") return r.nodes.find(n => n.label === key).voltage;
+        const it = r.items.find(i => i.id === key);
+        return kind === "i" ? Math.abs(it.current) : it.across;
+      } catch (e) { return NaN; }
+    };
+    const ys = xs.map(at);
+    const wt = what.selectedOptions[0].text;
+    drawChart(chart, xs, ys, { xlog: log, xunit: UNIT[c.type], yunit: kind === "i" ? "A" : "V", xlabel: `${idOf(c)} (${UNIT[c.type]})`, xname: idOf(c), ylabel: kind === "i" ? "Current" : "Voltage", title: `${wt} as ${idOf(c)} changes`, mark: { x: c.value, y: at(c.value) } });
+    cap.textContent = `${idOf(c)} goes from ${from.value} to ${to.value}. The blue dot is the circuit as it is now.`;
+  };
+  vary.addEventListener("change", () => { defaults(); plot(); });
+  what.addEventListener("change", plot);
+  defaults();
+  openModal("Graph", h("label", {}, "Change", vary), h("label", {}, "Plot", what), h("div", { class: "two" }, h("label", {}, "From", from), h("label", {}, "To", to)),
+    h("div", { class: "actions" }, h("button", { class: "primary", onclick: plot }, "Plot")), chart, cap,
+    h("div", { class: "actions" }, h("button", { onclick: closeModal }, "Close")));
+  plot();
 }
 
-loadExample();
-say(hintFor("select"));
+/* ----- Share link: the circuit travels inside the link ----- */
+const toB64 = bytes => { let t = ""; for (const b of bytes) t += String.fromCharCode(b); return btoa(t).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const fromB64 = text => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), ch => ch.charCodeAt(0));
+const pipeBytes = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+async function encodeCircuit() {
+  const rows = state.parts.map(c => (c.type === "wire" ? ["w", c.a, c.b] : [c.type, c.x, c.y, c.rot, c.value ?? null, c.closed ?? null, c.name ?? null]));
+  const raw = new TextEncoder().encode(JSON.stringify(rows));
+  if (typeof CompressionStream === "function") return "z" + toB64(await pipeBytes(raw, new CompressionStream("deflate-raw")));
+  return "j" + toB64(raw);
+}
+async function decodeCircuit(code) {
+  let raw = fromB64(code.slice(1));
+  if (code[0] === "z") raw = await pipeBytes(raw, new DecompressionStream("deflate-raw"));
+  const rows = JSON.parse(new TextDecoder().decode(raw));
+  let id = 1;
+  const parts = rows.map(r => {
+    if (r[0] === "w") return { id: id++, type: "wire", a: String(r[1]), b: String(r[2]) };
+    const c = { id: id++, type: r[0], x: +r[1], y: +r[2], rot: +r[3] };
+    if (r[4] !== null && UNIT[r[0]]) c.value = +r[4];
+    if (r[5] !== null && r[0] === "switch") c.closed = !!r[5];
+    if (r[6]) c.name = String(r[6]).slice(0, 8);
+    return c;
+  });
+  return { parts, nextId: id };
+}
+async function shareLink() {
+  if (!state.parts.length) return say("Nothing to share yet. Build a circuit first.");
+  const url = location.href.split("#")[0] + "#c=" + await encodeCircuit();
+  try {
+    if (navigator.share) { await navigator.share({ title: "DC circuit", text: "Open this circuit in the DC Circuit Simulator", url }); say("Shared."); return; }
+  } catch (e) { if (e && e.name === "AbortError") return say("Share cancelled."); }
+  let copied = false;
+  try { await navigator.clipboard.writeText(url); copied = true; } catch (e) { /* ask the person to copy */ }
+  const box = h("input", { type: "text", readonly: "readonly", value: url, "aria-label": "Link" });
+  openModal("Share link", h("p", { class: "note" }, copied ? "The link is copied. Paste it in a message." : "Copy this link and send it. Opening it shows this circuit."), box, h("div", { class: "actions" }, h("button", { onclick: closeModal }, "Close")));
+  box.select();
+}
+
+/* ----- Self-test: solver against hand-calculated answers ----- */
+function runSelfTests() {
+  const rows = [];
+  const close = (got, exp) => Math.abs(got - exp) <= 1e-6 * Math.abs(exp) + 1e-9;
+  const checkAll = (title, parts, checks) => {
+    let r;
+    try { r = solve(toSolverParts(parts)); } catch (e) { rows.push({ title, what: "solves", exp: "no error", got: e.message.slice(0, 60), ok: false }); return null; }
+    for (const [id, field, exp] of checks) {
+      const it = r.items.find(i => i.id === id), got = it ? Math.abs(it[field]) : NaN, unit = field === "current" ? "A" : "V";
+      rows.push({ title, what: `${field === "current" ? "Current through" : "Voltage across"} ${id}`, exp: eng(Math.abs(exp), unit), got: eng(got, unit), ok: close(got, Math.abs(exp)) });
+    }
+    return r;
+  };
+  for (const [key, ex] of Object.entries(EXAMPLES)) checkAll(ex.title, buildExample(key).parts, ex.check);
+  const errorCase = (title, make, pattern) => {
+    let msg = "no error";
+    try { solve(toSolverParts(make())); } catch (e) { msg = e.message; }
+    rows.push({ title, what: "gives the error", exp: String(pattern).slice(1, -1), got: msg.slice(0, 40) + (msg.length > 40 ? "…" : ""), ok: pattern.test(msg) });
+  };
+  errorCase("Missing ground", () => buildExample("series").parts.filter(p => p.type !== "gnd"), /Missing ground/);
+  errorCase("No source", () => buildExample("series").parts.filter(p => p.type !== "dc"), /No source/);
+  errorCase("Open series loop", () => buildExample("series").parts.filter(p => !(p.type === "wire" && p.a === "4,4" && p.b === "0,4")), /Open circuit/);
+  errorCase("Shorted source", () => [...buildExample("series").parts, { id: 900, type: "wire", a: "0,1", b: "0,3" }], /Shorted source/);
+  const withOpen = [...buildExample("parallel").parts, { id: 901, type: "res", x: 9, y: 2, rot: 1, value: 1000 }, { id: 902, type: "wire", a: "9,0", b: "9,1" }, { id: 903, type: "wire", a: "6,0", b: "9,0" }];
+  const r = checkAll("Open branch (rest still solved)", withOpen, [["R1", "current", 0.012], ["R2", "current", 0.006], ["R3", "current", 0]]);
+  rows.push({ title: "Open branch (rest still solved)", what: "warning shown", exp: "1 warning", got: r ? `${r.warnings.length} warning` : "none", ok: !!r && r.warnings.length === 1 });
+  return rows;
+}
+function openSelfTest() {
+  const rows = runSelfTests(), pass = rows.filter(r => r.ok).length;
+  openModal("Self-test",
+    h("p", { class: pass === rows.length ? "ok" : "no" }, `${pass} of ${rows.length} checks passed`),
+    h("p", { class: "note" }, "Each circuit's expected answers were worked out by hand. Error cases must give the right message."),
+    h("div", { style: "overflow-x:auto" }, h("table", {}, h("tr", {}, ...["Circuit", "Check", "Expected", "Got", ""].map(t => h("th", {}, t))),
+      ...rows.map(r => h("tr", {}, h("td", {}, r.title), h("td", {}, r.what), h("td", {}, r.exp), h("td", {}, r.got), h("td", { class: r.ok ? "ok" : "no" }, r.ok ? "✓" : "✗"))))),
+    h("div", { class: "actions" }, h("button", { onclick: closeModal }, "Close")));
+}
+
+const THEME_KEY = "dc-circuit-simulator-tone";
+const PALETTE = {
+  light: { "--bg": "#f3f6f5", "--panel": "#ffffff", "--ink": "#172421", "--muted": "#62736e", "--line": "#cbd6d3", "--dot": "#b3c2be", "--accent": "#0b6e63", "--on-accent": "#ffffff", "--bad": "#a62b2b", "--wpos": "#d93025", "--wzero": "#c99700", "--flow": "#1769ff", "--halo": "#ffffff" },
+  dark:  { "--bg": "#101716", "--panel": "#18211f", "--ink": "#e4eeeb", "--muted": "#93a6a1", "--line": "#34433f", "--dot": "#3b4b47", "--accent": "#4cc4b2", "--on-accent": "#06201c", "--bad": "#ff8a8a", "--wpos": "#ff6b6b", "--wzero": "#ffd34d", "--flow": "#6fb1ff", "--halo": "#aab6b3" }
+};
+const SMOOTH = ["--bg", "--panel", "--line", "--dot"];      // these fade; text and accents switch at the middle
+const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+function applyTone(t) {
+  ui.tone = t;
+  const k = t / 100, root = document.documentElement, dark = k < 0.5;
+  for (const name of Object.keys(PALETTE.light)) {
+    let v = (dark ? PALETTE.dark : PALETTE.light)[name];
+    if (SMOOTH.includes(name)) { const a = hex(PALETTE.dark[name]), b = hex(PALETTE.light[name]); v = "#" + a.map((x, i) => Math.round(x + (b[i] - x) * k).toString(16).padStart(2, "0")).join(""); }
+    root.style.setProperty(name, v);
+  }
+  root.style.colorScheme = dark ? "dark" : "light";
+  root.dataset.theme = dark ? "dark" : "light";
+  $("tTone").value = t; $("tTheme").textContent = dark ? "Light" : "Dark";
+}
+function saveTone() { try { localStorage.setItem(THEME_KEY, String(ui.tone)); } catch (e) { /* not kept */ } }
+function toggleTheme() { applyTone(ui.tone < 50 ? 100 : 0); saveTone(); }
+$("tTone").addEventListener("input", () => applyTone(+$("tTone").value));
+$("tTone").addEventListener("change", saveTone);
+{
+  let t = null;
+  try { const v = localStorage.getItem(THEME_KEY); if (v !== null && v !== "") t = Math.max(0, Math.min(100, Number(v))); } catch (e) { /* ignore */ }
+  if (t === null || !Number.isFinite(t)) t = matchMedia("(prefers-color-scheme: dark)").matches ? 0 : 100;
+  applyTone(t);
+}
+
+function restoreLast() {
+  try {
+    const d = JSON.parse(localStorage.getItem(AUTOSAVE_KEY) || "null");
+    if (d && Array.isArray(d.parts)) { state = { parts: d.parts, nextId: d.nextId || d.parts.reduce((m, p) => Math.max(m, p.id || 0), 0) + 1 }; return true; }
+  } catch (e) { /* nothing saved or storage blocked */ }
+  return false;
+}
+
+const restored = restoreLast();
+if (!restored) state = buildExample("series");
+say(restored ? "Your last circuit was restored. Examples has ready-made circuits." : hintFor("select"));
 renderResults();
 refresh();
 requestAnimationFrame(() => { fitView(); });
+
+// A shared link carries its circuit after #c=
+if (location.hash.startsWith("#c=")) {
+  decodeCircuit(location.hash.slice(3)).then(d => { applyCircuit(d, "Opened the circuit from the link."); }).catch(() => say("That link could not be opened."));
+}
 </script>
 </body>
 </html>
